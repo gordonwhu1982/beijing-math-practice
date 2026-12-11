@@ -62,3 +62,4 @@
 - 测试遗漏：数据闸门本次没跑，不能把以往通过记录写成今天的结果。
 - 用户反馈：未见独立反馈记录。
 - 下一轮改进：先验证要派的角色，再改内容或前端。
+| ITER-001 | 2026-12-11 | 维护轮：sync_ui 缓存串按文件哈希，删除旧 js/views 架构与旧闸门，刷新 R5 收口与规模数字 | 无新任务编号 | `tools/sync_ui.py`；`tools/check_commit.py`；`design/ux-v2/11_R5_CLOSE.md`；`docs/STATE.md` | 正式页仍为 ux-v2 单页；改动分四笔提交 | `check_commit.py --web` rc=0，smoke 114 次 0 失败；`check_all.sh --web` rc=0，失败步骤数 0；日志 `out/check_commit_20261211.log`、`out/check_all_20261211.log` | `GATE_PASSED` | 无 | 开放问题见 `design/ux-v2/11_R5_CLOSE.md` |

@@ -1,8 +1,8 @@
 # math-coach 现状与依赖（接手必读）
 
-更新于 2026-10-29。**这是现状入口，不是完整进度。** 文首日期之后还有提交，11 月 2 日到 3 日的图谱前端不在这份文首里。判断做到哪一步时，把本文、git 提交和代码一起看，见 `docs/delivery/DECISIONS.md` 的 ADR-009。先读它，再按 §9 的文档地图去看细节。
+更新于 2026-12-11。**这是现状入口，不是完整进度。** 判断做到哪一步时，把本文、git 提交和代码一起看，见 `docs/delivery/DECISIONS.md` 的 ADR-009。先读它，再按 §9 的文档地图去看细节。
 
-**现行图谱画面以本文 §11 为准。** 否决记录和 10 月 28 日的中间稿在 `docs/plan/2026-10-28-ux-mindmap.md`，那份的 §5「还没提交」已经过时，不要按它改画面。`competitor-parity` 的数据和边仍然有效，它的全景图不再当首页。不要再加视角。
+**现行正式页是 ux-v2 单页。** `runtime/web` 自 2026-11-19（提交 `2b22beb`）起加载 `app.js + app.css + js/core.js + js/state.js + js/fig.js`，不再加载旧的 `js/views` 架构；旧架构与旧的三道 web 闸门已于 2026-12-11 删除。同一套界面由 `tools/sync_ui.py` 同步到产品版、prototype 镜像与公开仓镜像。主仓 `D:\个人\知识图谱\math-coach` 已有私有远端 `github.com/gordonwhu1982/math-coach`；`beijing-math-practice` 是公开镜像仓。
 
 其他文档记录的是「当时怎么想的」，这一份记录的是「现在是什么样、怎么跑、还缺什么」。
 凡是数字与这份冲突，以这份为准（数字都带实测日期与复现命令）。
@@ -11,14 +11,12 @@
 
 ## 0. 一句话
 
-一个给初中生用的个人数学教辅网站：六册 687 个知识点的图谱 + 674 条解题方法 + 16 条数学思想 + 2708 道题，
-纯静态前端（无后端、无账号、无数据库），权威数据是 Git 里的文本，起一个 HTTP 服务就能用。
+一个给初中生用的个人数学教辅网站：六册 **715 个知识点**的图谱 + **732 条解题方法**（core 589 / extend 101 / olympiad 42）+ **16 条数学思想** + **7335 条关系边** + **2708 道题**（全部在 801，其余五册零题），纯静态前端（无后端、无账号、无数据库），权威数据是 Git 里的文本，起一个 HTTP 服务就能用。
 
 当前使用者：一个初二学生，教材是**北京版八年级上册（2024 版新教材）**；主线内容在第 12 章（三角形），
-但图谱框架覆盖整个初中六册（701 / 702 / 801 / 802 / 901 / 902）。
+但图谱框架覆盖整个初中六册（701 / 702 / 801 / 802 / 901 / 902）。题目侧可自动判 **427/2642≈16%**；几何图示 **27** 张；真题卷 **49 套**（期末 25 / 期中 24，共 727 页，只有 4 套填了题量/满分/时长）。
 
-仓库：D:\个人\知识图谱\math-coach —— 本机 git 仓，**目前没有配 remote**，
-按用户定案「先私有调试」，暂不推任何远端。旧仓 beijing-math-practice（公开 + Pages）保持不动，只作素材来源。
+仓库：`D:\个人\知识图谱\math-coach`，私有远端 `github.com/gordonwhu1982/math-coach`；`D:\个人\知识图谱\beijing-math-practice` 是公开镜像仓。
 
 ---
 
@@ -29,7 +27,7 @@
     # 浏览器打开 http://127.0.0.1:8080/runtime/web/
 
     bash tools/check_all.sh             # 数据 + 契约 + 渲染 + 判题 + 构建，约 1 分钟
-    bash tools/check_all.sh --web       # 再加无头 Chrome 冒烟 45 条 + 详情探针 13 项，约 4–6 分钟
+    bash tools/check_all.sh --web       # 再加 ux-v2 无头 Chrome 冒烟：38 路由 × 3 视口 = 114 次
 
 一次完整重建，**顺序不能乱**（边依赖内容，框架依赖边，前端依赖框架产物）：
 
@@ -44,31 +42,28 @@
 
 ---
 
-## 2. 现在能用什么（主导航十屏 + 两个二级页 = 12 条路由，每屏只回答一个问题）
+## 2. 现在能用什么（ux-v2 单页；2026-11-19 起为正式页）
+
+主导航是「今天 / 练法 / 课本 / 图谱 / 回顾 / 我的记录」。实际路由以 `runtime/web/app.js` 的 `views` 表为准：
 
 | 路由 | 这一屏回答什么 |
 | --- | --- |
-| #/today | 今天做什么：继续上一节 / 还欠着的题 / 该抽回来的旧题 / 近 7 天 |
-| #/toc | 按教材顺序，我学到哪了（每节「做过 n/m · 独立对 k」，每册一条进度条） |
-| #/sec/<vol>/<no> | 这一节是什么、有哪些知识点与方法、例题、练习题入口、下一节去哪 |
-| #/practice/<vol>/<no> | 做题。带 `?q=` 先看这一题，不整节开考；带 `?qs=` 或从「练这一节」进来才是一组题 |
-| #/retry | 欠着的题跨节一次做完（错题重练） |
-| #/weak | 哪里不稳：作答记录按知识点数出来，错的排前面 |
-| #/map | 六册全景只到「章」：26 张章卡片 + 6 个册名，卡片上写整句章名，章与章之间只有「先修」和「教材顺序」两种线。点一张卡片进那一章，再看节与点（节名会写出来）。手机上这一档换成同序的整屏列表（画布缩到 0.37 倍时字只剩 4.8px）。旧的全景 / 章图 / 骨架留在「其他画法」 |
-| #/rel/<kid> | 一个点卡住时看三列：先得会 / 就是这里 / 学完接着 |
-| #/thoughts | 16 条思想各自覆盖哪些册、哪些方法 |
-| #/evidence | 依据总览：三档依据各多少条、四类实体各覆盖多少（全部现算，不写死） |
-| #/archive | 带走与带回来：导出 / 导入作答记录 JSONL（M4a） |
-| #/kp/<uid> | 单个知识点的整页讲解（与图谱右栏同一份渲染） |
+| #/today | 今天做什么：继续上一节、该抽回的旧题、今天这一组 |
+| #/ways、#/paper | 练法入口与 49 套真题卷：清单、封面、整卷作答、对答案、打印 |
+| #/book、#/chapter、#/section | 按教材六册、章、节往下看；节页列知识点、方法、例题与练习入口 |
+| #/kp、#/method、#/q、#/brief | 单个知识点、方法、题目与摘要页 |
+| #/map | 六册图谱与焦点图 |
+| #/drill、#/practice、#/test、#/result | 做题、整组练习/测试与结果 |
+| #/review、#/record、#/evidence | 回顾、我的记录、依据总览 |
+| #/notfound | 坏地址的兜底页，必须给出可点出口 |
 
-关键交互与规矩（改动前先读 docs/superpowers/specs/2026-10-27-chapter-map-design.md）：
+关键交互与规矩（细则看 `design/ux-v2/10_GATE.md` 与 `11_R5_CLOSE.md`）：
 
 - **判题三态**：correct / wrong / manual。判不了就写「这题我判不了」并让孩子自评，**永不把判不准显示成错**。
-- **提示留痕**：L1 重述 → L2 定位 → L3 方法方向 → L4 给第一步；用过后做对记「带提示通过」，不计独立做对。
-- **判错给四行卡**：卡在哪（知识点）/ 先得会（直接先修）/ 做法（一条方法）/ 回到图上（带节点 id 的链接）。
-- **无点级映射时的诚实兜底**：只出两行，写「这道题还没标到具体知识点，先看这一节」。不知道就说不知道。
-- **从知识点或方法看一道题**（提交 `a128978`，细则在 §11）：题卡按钮是「看这道题」，方法上的「用它做过的题」也是单题。先出题干和答案，另有「做这一题」。顶栏返回走链接里的 `from`，回到 `#/kp/<uid>`，或回到 `#/map?view=…&node=<uid>&read=1` 并重新打开详解。不要用浏览器历史返回导图，历史里的 `#/map` 不带打开的节点，详解会丢。「练这一节」仍是一组题。
-- **图示**（提交 `f16f7cd`，细则在 §11）：平面几何的定义下面有「图示」。图来自 `content/framework/figures.json` 的点线标注，由 `runtime/web/js/fig.js` 画成 SVG。现在只有等腰三角形、三线合一、将军饮马三张。讲义整页图不入库。
+- **提示留痕**：用过后做对记「带提示通过」，不计独立做对。
+- **判错给方向**：能定位到知识点就给先修与做法；不能定位就诚实写节级兜底，不知道就说不知道。
+- **选择题缺选项不假装能自动判**：27 道缺选项的题不排进自动判队列。
+- **图示**：平面几何定义下的图来自 `content/framework/figures.json`，由 `runtime/web/js/fig.js` 画成 SVG；2026-12-10 实测 27 张。
 
 ---
 
@@ -80,27 +75,25 @@
 2. **构建层 = 一次性脚本产物**（build/**、runtime/web/data/**）。全部可重跑，已 gitignore，不进仓。
 3. **运行层 = 静态切片**（runtime/web/data/）。按册按节切，前端按需 script 注入（file:// 也不能 fetch）。
 
-### 3.1 规模（实测 2026-10-29）
+### 3.1 规模（实测 2026-12-10）
 
 | 项 | 数 | 说明 |
 | --- | --- | --- |
 | 册 / 章 / 节 | 6 / 26 / 144 | 北京版初中数学六册 |
-| 知识点 | 687 | 701 147 / 702 160 / 801 151 / 802 79 / 901 105 / 902 45；全部 draft，未经教研复核 |
-| 方法 | 674 | 701 142 / 702 116 / 801 125 / 802 92 / 901 135 / 902 64；tier core 584 / extend 66 / olympiad 24 |
+| 知识点 | 715 | 全部 draft，未经教研复核 |
+| 方法 | 732 | core 589 / extend 101 / olympiad 42 |
 | 思想 | 16 | 6 条上位思想（TH-01..06）+ 10 条方法族（TH-07..16，parent 指向上位） |
 | 核心素养 | 6 | CP-01 数学抽象 … CP-06 数据分析 |
-| 边 | 6924 | is_part_of 857 / prerequisite_of 1748 / applies_to 1029 / uses_skill 1029 / belongs_to 833 / assessed_by 983 / misconception_of 254 / sequence 138 / supports 24 / contrast_with 16 / equivalent_to 13。2026-10-29 按七下 7.8 印本补了余角、补角、对顶角、反证法和平移 |
-| 边按依据 | manual 2054 / inferred 3875 / exact 995 | 前端按这三档定线宽与透明度，悬停显示依据 |
-| 题 | 2708 | 全在 801：第 10 章 482 / 11 章 614 / 12 章 1242 / 13 章 370；其余五册 0 |
-| 有答案的题 | 2642 | 剩余 66 道答案空缺，练习页不出（whyExcluded） |
-| 结构化答案 spec | 1769 行 / 4 章 | 可自动判 **427 题（16.2%）**，其余落 manual |
-| 题→知识点 | 2576（95.1%） | 指向 139/151 个 801 点；严格吻合率抽检 77.1%（48 题） |
-| 课标条目 | 314（第四学段 157） | assessed_by 983 条，覆盖 668/687 个知识点 |
-| 知识定义 | 687/687 | 全部有 definition；examples / hints 字段仍为 0 |
+| 关系边 | 7335 | 统一边表，前端按依据分档定线宽与透明度 |
+| 题 | 2708 | 全部在 801，其余五册零题 |
+| 有答案的题 | 2642 | 可自动判 **427/2642≈16%**，其余落 manual |
+| 几何图示 | 27 | 由 `figures.json` 的点线标注驱动 |
+| 真题卷 | 49 套 / 727 页 | 期末 25 / 期中 24；只有 4 套填了题量/满分/时长 |
+| 课标条目 | 314 | 条数沿用 2026-12-10 实测口径 |
 
 ### 3.2 前端产物（重跑 build_web.py 得到）
 
-- graph.js 1019656 B：nodes 1686 / edges 6924，每节点带 deg、cnt、sch（检索串）。2026-10-29 按七下 7.8 重建。
+- graph.js：图谱节点与 7335 条关系边的运行切片，每节点带 deg、cnt、sch（检索串）。
 - catalog.js 19708 B：六册 → 章 → 节，每级带 kp/sk/mc/q 计数。
 - 每节三片：<vol>-<sec>.js（知识点定义 + 方法 steps + 顾虑）/ .items.js（题）/ .ex.js（例题）。
 - data/qkp.js 76 KB：题 id → 主挂点（哪里不稳 与 四行卡 用它，避免为一题加载整节）。
@@ -116,14 +109,14 @@
                         prerequisites.json（节级 159 条）、kp_prerequisites.json（点级 849 条）、
                         skill_prerequisites.json（方法级 415 条草稿，其中跨册 23 条）、analogies.json（横向对照 29 条）、
                         question_types.json（题型 31 个，已挂题的只有将军饮马）、
-                        figures.json（图示 3 张：等腰、三线合一、将军饮马；点线标注，ai_draft）
-      skills/<vol>/ch*.jsonl      方法 674 条（steps 每步带 basis）
+                        figures.json（图示 27 张；点线标注，ai_draft）
+      skills/<vol>/ch*.jsonl      方法 732 条（steps 每步带 basis）
       questions/<vol>/ch*.jsonl   题 2708；同名侧挂 .answer .kp .spec .meta .options
       curriculum/standards.jsonl  课标 314 条；kp_standards.json 节级映射
       thoughts.jsonl / registry/competencies.json / registry/schema.json（契约 3.1，17 类实体）
-      relations/edges.jsonl       统一边表 6924（先跑 edges_build.py 才更新）
+      relations/edges.jsonl       统一边表 7335（先跑 edges_build.py 才更新）
     tools/              37 个 py + 8 个 js + check_all.sh（全部闸门入口）
-    runtime/web/        前端：index.html、app.css、js/{core,data,store,router,boot,fig}.js、js/views/*.js（12 个）
+    runtime/web/        前端：index.html、app.css、app.js、js/{core,state,fig}.js（ux-v2 单页）
     docs/               见 §9 文档地图
     assets/vendor/      katex / cytoscape / dagre（vendored，MIT）
     private/  out/  build/  runtime/web/data/   全部 gitignore
@@ -134,7 +127,7 @@
 
 每次 `git commit` 会先跑 `python tools/check_commit.py`（本机钩子是 `.git/hooks/pre-commit`，脚本在 `tools/hooks/pre-commit`）。大约半分钟，只读，不改仓库。失败就没有这次提交。新克隆要自己把 `tools/hooks/pre-commit` 拷到 `.git/hooks/pre-commit`。不要加 `--no-verify`，除非这次就是在修一个已经坏掉的钩子。这次暂存里带了前端文件时，钩子会**自动加跑**无头浏览器冒烟（见本节末），约 4 分钟。
 
-`bash tools/check_all.sh` 是更深的全量闸门，依次跑 15 步（`--web` 再加 3 步），任何一步非零即计入失败步骤数。它会重写边表和前端切片，所以不放进提交钩子：
+`bash tools/check_all.sh` 是更深的全量闸门，依次跑 15 步（`--web` 再加 ux-v2 界面闸门 1 步），任何一步非零即计入失败步骤数。它会重写边表和前端切片，所以不放进提交钩子：
 
 | 步 | 挡什么 |
 | --- | --- |
@@ -153,19 +146,17 @@
 | 框架报告 framework_status | 生成 docs/framework-status.md（写死数字会被这里抓到） |
 | 前端切片 build_web | 切片大小预算、节点/边计数 |
 | 题→知识点 questions_kp_check | 2576 条映射的 uid 存在性、每点 primary 唯一 |
-| 视觉断言 ux_asserts（--web） | 38 个判据代号 × 29 次路由（430 宽 19 + 1280 宽 10）：<13px 小字占比 ≤5%、**≤13px 的字符占比 ≤30%**（13px 是全站最小的合法档，只判「<13px」等于永远不判它，见 §7 决策 25）、**正文容器 ≥14px**（`.dd-def/.dd-basis/.stem/.qstem/.lead/.kp-def/.rel-cur/.ans-body` 里 10 字以上不许落到 13px）、裸英文枚举 0 处、行内公式被折行 0 处、横向溢出 ≤2px 且自身溢出元素 0 个、下拉选中项不许被截断且窄屏必须整行、带 40px 热区的链接不许长得像灰字、图例不许压在画布上（单独算重叠面积）、**讲解卡不许压在画布上**（宽屏单独算重叠面积；窄屏的底部抽屉是设计本身，不查）、字号档 ≥4 档且各占 >20% 才算「没有主次」、**段标题不许比它管辖的正文小**（这条被踩过两次：11.5px 灰字，提到 14.5px 后仍小于 16.5 正文）、**一屏只有一个浮起块**（today 的推荐卡/待改/这周四格原来同挂 `--sh-1`，三块一样重就看不出该点哪个）、圆角 ≤4 档与行高比 ≤4 档（全部走 token：`--r-sm/--r/--r-md/--r-lg/--r-xl/--r-pill` 与 `--lh-display/--lh-ui/--lh-read`）、today 用户态主按钮离顶 ≤260px 且 practice ≥1 个、today 首次态提问卡离顶 ≤200px 且选择器可用、430 宽下 `.rel-grid` 必须 1 列。**today 测三态**（首次态 localStorage 空、用户态注入 `{current:'11.1',picked:true}`、有记录态再注入 12 条作答记录后 reload），少测一态就漏一种日常样子；有记录态顺带判「题干是否回填」「hint 全 none 时不许出现带提示」。另有 2 条**资源加载**判据：**KaTeX 样式表规则数 ≥100**、图谱页 `window.cytoscape` 必须存在 —— 用 `--directory runtime/web` 起服务时 `../../assets/vendor/katex/` 全 404，图渲染成裸 TeX、图谱页「加载失败」，而当时 21 条断言全绿（只从仓库根起服务才是对的，见 §5 起服务那段）。另有 1 条**交互路径**判据：错题重练进题后点选项必须出现 `.opt-sel`、交卷必须记一条、必须出现「下一题」——2026-10-31 之前 `#/retry` 两跳进题后整页是死的而闸门全绿，就是因为判据只量静态样子、不点。练习页**判完之后**还有四条硬判据：屏幕上主按钮有且只有一个、它必须是「下一题」、它的位置必须在结果卡**之后**、错因卡高 ≤520px 且长解释折进「看完整诊断」—— 原来「下一题」在结果卡上方（top 396 < 卡顶 513），孩子点完就翻页，1015px 的错因永远读不到。**统计合计必须相等**：归档页 `.statgrid` 的「总作答 / 自动判 / 判不了 / 空着交」四个数相加必须等于总数（2026-10-31 实测 6+1+2=9 而总数 8：`auto` 过滤器把 `how='letter-blank'` 的空卷当成自动判了）—— 这条判据逼着断言自己去拿真数据，`archive/weak/retry` 三条路由跑之前先注入 8 条记录的 `SEED_RICH`，量完立即清 localStorage 还原。**不许有死胡同**：主区出现 `.empty` 且整屏没多少字时（=这一屏在说「找不到」），必须存在至少一条 `a[href^="#/"]` 出口——`kp-bad` 路由故意给一个数据里没有的编号 `K999-99.9-99`，2026-10-27 的旧截图里这一屏整句只有「知识点编号看不懂」，读者只能改地址栏。判据按结构判（`.empty` + 字数 < 240），不按措辞判：第一版按「没找到/看不懂」这类词匹配，而真实文案是「不像我们的格式」，判据自己一条都没命中。**点开一个点：标签不许叠、不许甩远、点团必须放大到 >=1 倍**（CHIP）：map-local 路由先用 MC.mapView.pick() 打开焦点（pick 早一步会静默返回 false，量到 null 还显示 [ok]，所以要重试到 .call-chip >= 4 才量）。量三件事：标签两两重叠对数必须 0、最长引线 <=220px（标签该贴着点，不能甩到画布另一边）、 cy.zoom() >= 1（2026-11-03 之前 cy.fit 把节点文字算进 bbox，倍率掉到 0.65，点团只占画布三分之一， 用户原话「看不清，也没有焦点」）。**焦点态只剩中心那圈线（FOCUS）**：地址里带 `node=` 就是焦点态，此时画着的线必须 ≤ 焦点节点的度 + 1（至少给 6 根余量），量的是渲染后的 `opacity > 0.05` 而不是类名——2026-11-02 ux 复验实测「点开一个点，3698 条边仍然 0.12 全可见」，根因是 `edge.e-x`（0）写在 `edge.dim`（0.22）与 `edge.mind-dim`（0.12）之前，cytoscape 同特异性取后定义者，那条规则等于没写。上限用「度」不用常数：骨架档整图 13 根边、整册档 3698 根边都适用。**图谱屏豁免整屏字号档（FSXS）**：一屏字几乎全是图例键与画布旁的名字，本来就是 `--fs-xs` 标签档，分母只有三四百字，量出来的不是「正文被压小」；正文仍由 `FS`（<13px）与 `SMALL` 守着。判据与阈值写在 `tools/ux_asserts.js` 顶部，说明见 `docs/ux-asserts.md`。**画布不许超出手机视口**：`#cy` 的底边必须 ≤ min(innerHeight, 932)（留 8px 容差），2026-11-02 实测 430×932 下画布 652px、顶边 375、底边 1027，最后 94px 的节点和整条图例都在首屏之外；坑在于量高度时不能读 `el.style.height` —— `app.css` 的 `min-height:560px` 会把 inline 写的 533px 顶回去，必须读 `getComputedStyle().height`。**连线默认不许亮、点开一个点必须亮**：cytoscape 的边按 opacity 分三档（`e-f` .95 / `e-n` .1 / `e-x` .03），判据统计 `opacity > 0.25` 的条数——默认态亮着就报「整屏是毛絮」，聚焦某点后一条都不亮就报「等于没突出」，聚焦后亮超过 60 条报「全亮等于没重点」。这条判据第一版把门写成 `d.edges.total > 40`，而 `map?node=` 只有 13 条边，整段被跳过、负例连改两处都不红；门里带一个与被测对象无关的数量阈值，等于把分支关掉。**单题预览态必须能自己答**：`#/practice/<vol>/<sec>?q=<id>` 落进去是「先看这一题」，如果它是选择题就必须真列出选项、且 ≥3 个（`LOOK`，页面靠 `.card[data-form]` 自报题型，不靠数容器——2026-11-02 这一屏一个选项都没有，读者只能从解析里反推「选 B」）；屏幕上**不许印 `[object Object]`**（`OBJ`：同一处把 `{key,text}` 当成字符串拼进模板，四个选项全成了 `[object Object]`）；主区链接**不许带 `undefined`/`null`/`NaN`**（`HREF`：缺册号的 `#/practice/undefined/1` 点了就是白屏）。这三条判据的第一版都静默通过过：`LOOK` 当时只看「`.opts` 存在且选项 0 个」，整块不画时容器根本不存在。 |
-| 无头浏览器冒烟 web_smoke（--web） | 63 条断言：路由可达、交互、几何不重叠、搜索、判题、进度；另外两条改成硬判据——`expectHit` 必须满分（该出现的文案一条不缺）、`overflowX` 必须为 0（页面不许横向溢出），溢出时直接打印最内层的超宽元素；430 宽跑全量、1280 宽再复跑 6 条主路由 |
-| 详情面板探针 web_detail_probe（--web） | 13 项：七段讲解每段有内容、方法边界、思想页 |
+| 界面闸门 ux-v2 smoke（--web） | 38 条路由 × 3 视口 = 114 次：逐路由量横向溢出、越界、裁切、小字、可点区、看不见的字、公式跨行，外加每条路由的文本与交互步骤判据。旧的 ux_asserts / web_smoke / web_detail_probe 三道闸门已于 2026-12-11 删除。 |
 
-钩子里的冒烟（表外，不属于 `check_all.sh`）：暂存里有前端文件就自动加跑同一套 63 条断言，没动前端才打印 `[SKIP]` 跳过。算作前端的路径是 `runtime/web/**`、`runtime/shared/**`、`tools/build_web.py`、`tools/framework_gen.py`、`tools/map_contract.js`、`tools/web_smoke.js`。要强制跑加 `--web`，要显式跳加 `--no-web`（两个都给直接报错，不做猜测）。切片没构建或找不到 Chrome 时**算失败不算跳过**——跑不了冒烟等于这道门不存在，要么先修环境，要么自己写 `--no-web` 担下来。
+钩子里的冒烟（表外，不属于 `check_all.sh`）：暂存里有前端文件或加 `--web` 时，跑 `design/ux-v2/tools/qa/smoke.mjs`，目标固定为 `UXV2_PRE=/runtime/web/`。没动前端才打印 `[SKIP]`。`--no-web` 是显式跳过；`--web` 与 `--no-web` 同给直接报错。旧 `tools/web_smoke.js` 分支已于 2026-12-11 删除。
 
 钩子里的公式检查（表外，同属钩子）：暂存里出现 `content/**/*.jsonl|*.json` 或 `core.js`、`math_text_check.js`、`fix_math_escapes.js`、`math_baseline.json` 时，跑一遍 `node tools/math_text_check.js`（约 2 秒，只读）。它按 `tools/math_baseline.json` 做**棘轮**：基线里 655 条历史问题只打印「存量，已冻结」，只有这次新写进去的才算失败。理由是门必须能一遍就绿——含 `ch11.jsonl` 的内容提交被 669 条老账挡住，几次之后这道门就会被 `--no-verify` 绕过去。要收紧就把基线里的条目修掉再 `--write-baseline` 重冻，数字只会往下走。
 
 钩子里的样式检查（表外，同属钩子）：暂存里出现 `runtime/web/**` 的 `.css`/`.js` 时，跑两个只读脚本。`node tools/css_token_check.js`：`app.css` 里每个 `var(--x)` 必须有定义，未定义即失败（2026-10-30 之前有 7 个悬空变量，`--chip` 从 L7 一直引用到文件尾都没定义）。`node tools/contrast_check.js`：按 WCAG 逐对算前景/背景对比度与你给的阈值比，不达标打出来带 EXIT 码（现存 6 项，见 §8）。两个脚本都只读，跑完不写仓库。
 
-钩子里的视觉断言（表外，同属钩子）：暂存命中前端文件时，先跑 `node tools/ux_asserts.js`（约 1 分钟，只读），再跑冒烟。它量的是「不报错但看着不对」的那几类：38 个判据代号（小字占比、≤13px 整体字号占比、正文最小 14px、裸英文枚举、行内公式被劈成两行、自身溢出的元素、下拉截断、死链、图例压画布、首屏主按钮离顶、窄屏列数、段标题不许比正文小、一屏只有一个浮起块、统计合计必须相等、**不许有死胡同**、**选项必须列出来**、**不许印 `[object Object]`**、**链接不许带 undefined**、**手机画布不许超出视口**、**连线默认不亮/点开才亮**、**讲解卡不许压住画布**）+ 2 类资源加载（KaTeX 样式表有没有真的取到、cytoscape 有没有真的加载）+ 1 类交互路径（错题重练进题后点选项/交卷必须真的有反应；练习页判完后主按钮唯一、在结果卡之后、错因卡 ≤520px 且带折叠）。不达标时退出码就是条数，并打印现场（哪个元素、什么文本）—— 上一版把「主按钮」按写死的 rgb 找，`--green` 一改色这条断言就恒真失效，所以现在一律按类名找。
+钩子里的视觉断言（表外）：旧 `tools/ux_asserts.js` 已于 2026-12-11 删除，字号、溢出、对比度、公式跨行等界面判据统一由 ux-v2 smoke 承担。
 
-冒烟侧的配套：每条路由渲染时 `MC.core.mathFails` 记下「本该是公式却没渲染成」的次数，和文字层的控制字符数一起当硬断言（`hardMath = ctrl + katex-error + katexFail`）。填空占位「______」不算——`core.js` 的 `fillerTex()` 要求整串都是下划线/破折号/点/星号才放过，真坏掉的公式照样记（`out/probe_filler.js` 是这条判据的反例探针：坏公式记 1、正常公式 0、三种占位 0）。残留的 `$…$` 与裸命令仍只报不判，等 `figure.hint` 一带的截断旧串清完再收紧。
+冒烟侧的配套：ux-v2 smoke 会读页面文字、控制台错误、公式跨行与每路由专属 `seen` 判据；缓存串由 `cache-string` 判据验内容哈希。
 
 注意两条经验：**冒烟默认视口是 430 宽手机**，量宽屏必须自己 setDeviceMetricsOverride；
 **check_all --web 约 4–6 分钟**，在这台机器上要用后台 job 跑（单次工具调用有 120s 上限）。
@@ -257,11 +248,11 @@
 2. **其余五册 116 节零题**。题库全部来自 801 的教材 PDF 与旧工程 HTML；要补得先有真题来源。
 3. **版次只核了八上**（未改 `volumes/*.json` 的 verified）。用户确认磁盘上这批 PDF 就是要用的教材。几何链和八下一次函数、一元二次方程、方差的知识点级先后已按定义写了草稿，见 §11。701 节名仍有出入（1.1、2.2），不标已核。702 印本目录的页码和第九章节名已改，verified 仍是 false；识图稿在教材旁。七下六章都已按印本补了能对上的点级先后。概念与证明的旧编号没有改。7.8 按印本补了余角、补角、对顶角、反证法、平行于同一条直线和平移，仍是 ai_draft。九下四章和七上三章已按定义写了草稿。七上覆盖 100%。
 4. **方法总表 #/methods 没做**（思想总表已有）。ux 方案里的 A8 只落地了一半。
-5. **examples / hints 字段全空**（0/674 与 0/687）。方法页的「例题」块目前只能靠 question→skill 反查。
+5. **examples / hints 字段全空**（0/732 与 0/715）。方法页的「例题」块目前只能靠 question→skill 反查。
 6. **M4b 云同步**：两周后再评估；现在只有 localStorage，写满会提示，导出/导入可用。
 7. **第 12 章 75 道教材题落在章末综合**（section_no 为空），归属未细分到节。
 8. **proto/src/judge.js 是坏文件**（旧工作区的实验：C:\Users\liang.gao5\Documents\deepseek-harness\default-workspace\proto，非主线、未进仓、别再引用；同一份判题逻辑已重写进 runtime/shared/judge.js）。
-9. **平面几何图示只画了 3 张**（等腰三角形、三线合一、将军饮马）。其余方法和题型仍是文字。下一批沿 `figures.json` 的 marks 补，不要把讲义 PNG 贴进页面。折叠、尺规、全等、费马这些题型的题目列表仍是空的，要逐条看解答说明再挂，不能按关键词挂。
+9. **平面几何图示已画 27 张**。其余方法和题型仍是文字。下一批沿 `figures.json` 的 marks 补，不要把讲义 PNG 贴进页面。折叠、尺规、全等、费马这些题型的题目列表仍是空的，要逐条看解答说明再挂，不能按关键词挂。
 
 ---
 
@@ -311,7 +302,7 @@
 1. **run_code 的模板字符串（含 String.raw）里出现反引号会立刻截断**。写含 markdown 反引号的脚本时，正文里先用 ` 占位，最后 replace。报错形如 Expected a semicolon。
 2. **python 里 io.open(p,'w').write(x) 求值顺序会先截断文件**：x 里抛异常（例如 NameError）就得到 0 字节文件。README 被这样清空过一次。先算好内容，再 open。
 3. **监听叠加**：每次 render 都 addEventListener，点一次跑 N 遍（next() 越界、页面直接跳 summary）。一律用 host.onclick。practice.js 与 archive.js 各踩一次。
-4. **视图注册必须 MC.router.view(name, def)**，写 MC.views 会静默回退到 today（#/weak 就这样假绿过）。
+4. **（旧架构已退役，2026-12-11）** 视图注册必须 MC.router.view(name, def)，写 MC.views 会静默回退到 today（#/weak 就这样假绿过）。
 5. **字段名**：graph 的边是 s / d / r；节点是 id / volume_id / chapter_no / section_no。写成 src/dst/uid/vol/ch/sec 全是 undefined，且静默返回空集合。
 6. **造断言的基线数据先清场**：残留记录会凑出「做过 2」的巧合，而册级累计不是 2。
 7. **冒烟默认视口 430 宽（手机）**；量宽屏要自己 setDeviceMetricsOverride。同一个 hash 再 navigate 不触发重渲染，中间要插一次别的路由；**写完 localStorage 想重新量，用 `Page.reload`**，navigate 到当前同一个 URL 只会留一屏旧 DOM（2026-10-31 因此误判「种了数据却没进列表」，白查两轮）。
@@ -325,9 +316,9 @@
 
 ---
 
-## 11. 2026-10-29 图谱画面（已提交）
+## 11. 2026-10-29 图谱画面（旧架构记录，已退役 2026-12-11）
 
-会话记忆不在仓库里，别的窗口读不到。这一节是给下一个模型的现行口径。代码在 `runtime/web/js/views/map.js`，当前缓存 `map.js?v=20261029fig`、`fig.js?v=20261029fig`、`data.js?v=20261029fig2`、`app.css?v=20261029fig`。章的位置没改。
+这一节保留为旧 `js/views` 架构的历史记录，**不再是现行口径**。旧代码已于 2026-12-11 删除；现行界面是 ux-v2 单页。原文当时的口径是：代码在 `runtime/web/js/views/map.js`，当前缓存 `map.js?v=20261029fig`、`fig.js?v=20261029fig`、`data.js?v=20261029fig2`、`app.css?v=20261029fig`。章的位置没改。
 
 两次提交，都在 master，没有远端：
 
@@ -498,7 +489,7 @@
 
 - 2026-10-29 冒烟里五条断言跟上现在的画面，提交 `938179e`。导图默认改成按章按节展开之后，map-overview、map-chart、map-narrow-sheet、search-alias、skill-qs 五条一直红着，红的是断言不是画面：整册本来就不画节与节之间的先后、介绍改成贴画布右边的浮层、在总图里点搜索结果只换焦点不切视图、看题页先落「先看这一题」。改完 45/45，闸门失败步骤 0。检查代码一行没动。
 - 2026-10-29 STATE §3 的规模表和 `docs/framework-status.md` 跟上七下补点后的实测，提交 `1ebf36d`。节 143→144、边按依据 1386/3969/979→2054/3875/995、点级先修 183→849、graph.js 1677→1686 个节点、catalog.js 的 22 KB 改成 19708 B。framework-status.md 是 `framework_status.py` 的产物，重跑后三处变化，不手改。
-- 2026-10-29 提交钩子按暂存内容决定跑不跑冒烟，见 §5 与 §7 决策 14。动了 `runtime/web/**`、`runtime/shared/**`、`tools/build_web.py`、`tools/framework_gen.py`、`tools/map_contract.js`、`tools/web_smoke.js` 就自动加跑 45 条；没动前端才打印 `[SKIP]`。`--web` 强制、`--no-web` 显式跳过，两个都给直接报错。切片没构建或找不到 Chrome 算失败不算跳过。起因是同一天三次前端大改都没跑 `--web`，五条断言烂了两天没人发现。
+- 2026-10-29 提交钩子按暂存内容决定跑不跑冒烟，见 §5 与 §7 决策 14。动了 `runtime/web/**`、`runtime/shared/**`、`tools/build_web.py`、`tools/framework_gen.py`、`tools/map_contract.js`、`tools/web_smoke.js` 就自动加跑 45 条；没动前端才打印 `[SKIP]`。`--web` 强制、`--no-web` 显式跳过，两个都给直接报错。2026-12-11 起冒烟只走 ux-v2 smoke；旧 web_smoke 分支已删除。起因是同一天三次前端大改都没跑 `--web`，五条断言烂了两天没人发现。
 
 - 2026-10-30 修掉主页面把 LaTeX 源码当正文显示的问题，提交 `5907e89`。表现是 `化简 $\sqrt{a^{2}}$` 这种文字原样出现在方法卡标题上，以及「√2 约等于 1.41」被显示成「2 约等于 1.41」——两处都不是渲染器裁掉了根号：方法卡的名字、条件、步骤、依据一律走 `C.esc`，图库侧栏和几个列表标题走 `C.plain`，而 `plain()` 把 `\sqrt` 整条命令当噪点删掉，等于把式子改写成另一句话。headless Chrome 实测（`out/probe_pixels.js` 截 6 倍放大图、`out/probe_sqrt.js` 量 msqrt 尺寸）在 http 与 file 两种协议、桌面与 375px 手机两种宽度下横线都完整覆盖被开方数，没有裁剪。改法：`core.js` 新增 `tidy()`（行内 LaTeX 压成可读短文本，`\sqrt{x}`→`√(x)`、`\frac{a}{b}`→`(a)/(b)`、常用符号查表）与 `clipLabel()`（截断后不留半截括号），方法卡改走 `mathHtml`，标题类 `plain` 统一换 `tidy`。扫描 16 条路由 × http/file 共 32 例，残留 LaTeX 与裁剪都是 0。顺带记下：第 11 章 56 道 root_lost 是教材 PDF 抽取侧的事（根号在印本里是矢量图，文字层整段缺），与前端口径无关，见 `docs/textbook-extraction.md`。
 
@@ -760,7 +751,7 @@ python tools/sync_ui.py --write          # 写本地两处
 python tools/sync_ui.py --write --remote # 连公开仓镜像一起写
 ```
 
-缓存串默认沿用设计稿 `index.html` 里那一个，四处必须同串：同一个界面在不同目录下缓存行为不一致时，「改了看不见」会查很久。改界面的流程是 **改设计稿 → `node design/ux-v2/tools/qa/bust.mjs` 重算内容指纹 → `sync_ui.py --write --remote`**。
+缓存串按**被引用文件内容的 sha256 前 8 位**计算：设计稿同目录文件由 `node design/ux-v2/tools/qa/bust.mjs` 写入，`../../../runtime/web/` 下的 `fig.js` 与 `data/*.js` 由 `tools/sync_ui.py` 写入；复制到四处时逐条原样保留，只改路径前缀。改界面的流程是 **改设计稿 → `bust.mjs` 重算同目录指纹 → `sync_ui.py --write --remote`**。
 
 **`design/ux-redesign/prototype/` 不再是冻结基准。** 2026-11-12 那一版（tag `ux-baseline-20261112` = `6c12ec3`）是 cursor 的交付，当时定为「不再改动」。2026-11-19 用户要求「这三处都要是最新界面」，该决定作废：prototype 现在是 ux-v2 的镜像。要看旧基准用 tag 取，不要在这个目录里找「以前的样子」。
 
@@ -774,9 +765,9 @@ python tools/sync_ui.py --write --remote # 连公开仓镜像一起写
 env UXV2_PRE=/runtime/web/ node design/ux-v2/tools/qa/smoke.mjs
 ```
 
-38 路由 × 3 视口 = 114 次，逐路由量 `ovf / off / clip / tiny / tap / ghost / kx`，外加每条路由的 `seen` 文本判据与步骤（`#start`、`#skip`、`#paper-ans` 等），退出码 = 失败条数。三个旧脚本文件保留在 `tools/` 里备查，不再进闸门。
+38 路由 × 3 视口 = 114 次，逐路由量 `ovf / off / clip / tiny / tap / ghost / kx`，外加每条路由的 `seen` 文本判据与步骤（`#start`、`#skip`、`#paper-ans` 等），退出码 = 失败条数。三个旧脚本文件当时保留备查；**2026-12-11 已删除**。
 
-`tools/check_commit.py` 早就有 `new_shell()` 判定（`index.html` 引用 `app.js` 且不含 `js/views/map.js`）：命中时视觉断言自动 SKIP、冒烟改跑 ux-v2 smoke，所以提交钩子不需要改。
+`tools/check_commit.py` 当时靠 `new_shell()` 兼容新旧两套界面；**2026-12-11 旧架构删除后，该判定与旧分支一并删除**，冒烟固定走 ux-v2 smoke。
 
 **实测证据**（2026-11-19 22:00 前后）：四处入口同值 —— `#/today` 767 字 / 9 处公式 / 3 个知识点分组，`#/book` 2680 字 / 63 处公式，`#/section` 597 字 / 17 处公式 / 3 组，`#/paper?id=f2609&run=1` 11 页 / 5 页遮罩 / 按钮「看答案（第 7 页起）」，`#/map` 438 字，全部零 console 错误（`out/probe_sync2.js`，`UXV2_ROOT`/`UXV2_PRE`/`UXV2_PORT`/`UXV2_CDP` 环境变量切换目标）。`bash tools/check_all.sh --web` → **rc=0，失败步骤数 0**（界面闸门 [OK]）。跑第一次时还有一条**既有**失败 `section/S801-12.M 缺必填字段 page`：801 第 12 章末尾的 12.M「比例、面积和模型」是自编竞赛栏目（射影、塞瓦、梅涅劳斯、斯特瓦特等 11 个知识点），教材里没有这一页，page 天然为空。已在 `tools/schema_check.py` 里对 `no` 以 `.M` 结尾的节特判：缺 page 记 WARN 不判红，strict 模式仍要求补。这不是放宽判据，是纠正 schema 把「教材页码」当成所有节的必填项这个错误假设
 
@@ -797,3 +788,11 @@ env UXV2_PRE=/runtime/web/ node design/ux-v2/tools/qa/smoke.mjs
 证据：`out/papers_orphans.json`（46 孤儿全 corr ≥ 0.728、4 条 listed 高相关页 ≤ 0.525）；重生成后 f2505 thumb 300×424 / 11.6KB，肉眼无水印；`node design/ux-v2/tools/qa/smoke.mjs --only paper-list,paper-cover,paper-run,paper-body-only,paper-answers,paper-print,paper-done` → **21 次 0 失败**。
 
 补一句**判据缺口**：冒烟只验 `meta.files` 对应的图能加载（`naturalWidth ≥ 1`），验不出「目录里有不该存在的文件」。这类「磁盘多于清单」的缺陷需要一条独立的目录扫描断言（读 meta → 比 `os.listdir`），目前靠人工全量扫；要接进闸门得先让 smoke 能读文件系统（它现在是纯浏览器端）。
+
+### 2026-12-11：维护轮 —— 缓存串按文件哈希、旧架构与旧闸门删除
+
+- `tools/sync_ui.py` 的缓存串改为逐引用取被引用文件内容 sha256 前 8 位，与 `design/ux-v2/tools/qa/bust.mjs` 的 `hashOf` 一致；`fig.js` 与 `data/*.js` 不再使用手写串。产品版 `app.js` 因 DATA_ROOT/PAPER_ROOT 被替换，按设计沿用设计稿 `app.js` 的哈希，`bust.mjs` 验算产品版时先把两行路径常量还原再比对。
+- 旧 `runtime/web/js/views/`、`runtime/web/js/{boot,data,router,store}.js` 与旧闸门 `tools/{ux_asserts,web_smoke,web_detail_probe,sc_probe,preview_seeded_today}.js` 已删除。`js/fig.js`、`js/core.js`、`js/state.js` 保留，因为 ux-v2 正式页仍在加载它们。
+- `check_commit.py` 的冒烟固定走 `design/ux-v2/tools/qa/smoke.mjs`；`map_contract.js` 只保留 ux-v2 图谱契约；`css_token_check.js` 补扫 `runtime/web/app.js`。
+- `design/ux-v2/shots/base/` 与 `design/ux-v2/shots/strict-now.json` 是不跟踪的临时探针产物；误提交的 `smoke-bare.json` 已 `git rm`。
+- 本轮文档数字按 2026-12-10 实测刷新：知识点 715、方法 732、思想 16、关系边 7335、题 2708、几何图示 27、真题卷 49 套 727 页。

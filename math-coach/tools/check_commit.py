@@ -19,10 +19,8 @@ FRONTEND_FILES = (
     "tools/build_web.py",
     "tools/framework_gen.py",
     "tools/map_contract.js",
-    "tools/web_smoke.js",
 )
 
-CHROME = os.environ.get("MC_CHROME") or "C:/Program Files/Google/Chrome/Application/chrome.exe"
 
 # 动了这些路径，题库里就可能带进渲染不出来的公式写法。
 # 空暂存或没命中就跳过：门要盯的是「这次新写进去的」，不是历史欠账。
@@ -77,6 +75,9 @@ def javascript_files():
             for name in names:
                 if name.endswith(".js"):
                     found.append(os.path.join(dirpath, name))
+    app = os.path.join(REPO, "runtime", "web", "app.js")
+    if os.path.isfile(app):
+        found.append(app)
     return sorted(found)
 
 
@@ -156,30 +157,6 @@ def is_frontend(path):
     if p in FRONTEND_FILES:
         return True
     return any(p.startswith(prefix) for prefix in FRONTEND_DIRS)
-
-
-def smoke_blockers():
-    """Reasons the smoke run cannot produce a real verdict.
-
-    @return: list of human-readable blockers, empty when ready
-    """
-    blockers = []
-    if not os.path.isfile(CHROME):
-        blockers.append("找不到 Chrome：%s（换机器就设 MC_CHROME）" % CHROME)
-    data = os.path.join(REPO, "runtime", "web", "data")
-    for name in ("graph.js", "catalog.js"):
-        if not os.path.isfile(os.path.join(data, name)):
-            blockers.append("前端切片缺 data/%s（先跑 python tools/build_web.py）" % name)
-    return blockers
-
-
-def unstaged_frontend():
-    """Frontend paths changed in the working tree but not staged.
-
-    @return: list of paths
-    """
-    changed = git_paths(["diff", "--name-only"]) or []
-    return [p for p in changed if is_frontend(p)]
 
 
 def is_math_path(path):
@@ -281,50 +258,8 @@ def check_styles():
     return failed
 
 
-def check_ux(force, skip):
-    """视觉断言：能量出来的「看着不对」，量完给退出码。
-
-    和冒烟的区别：冒烟判「该出现的文案在不在、公式渲染没渲染」，
-    这一步判「字是不是太小、内部英文枚举有没有漏到界面、公式有没有被劈成两行、有没有横向溢出」。
-    这几类都不报错，只会让人反复说「改了显示还是有问题」，所以单独一道门。
-    环境不就绪（没有 Chrome）算 FAIL —— 跑不了等于这道门不存在。
-    @return: number of failed checks
-    """
-    say("\n=== 视觉断言 ===")
-    if skip:
-        say("  [SKIP] --no-web：按你的要求跳过")
-        return 0
-    staged = staged_paths()
-    if staged is None:
-        say("  [SKIP] 读不到暂存区，不知道这次改了什么（手动跑 node tools/ux_asserts.js）")
-        return 0
-    if not staged:
-        say("  [SKIP] 暂存区是空的，没有可判断的改动（手动跑 node tools/ux_asserts.js）")
-        return 0
-    hit = [p for p in staged if is_style_path(p)]
-    if not hit and not force:
-        say("  [SKIP] 这次没动前端（暂存 %d 个文件），跳过视觉断言" % len(staged))
-        return 0
-    if hit:
-        shown = "、".join(hit[:3]) + (" 等 %d 个" % len(hit) if len(hit) > 3 else "")
-        say("  跑的原因：动了 " + shown)
-    if not os.path.isfile(os.path.join(REPO, "tools", "ux_asserts.js")):
-        say("  [FAIL] 找不到 tools/ux_asserts.js（视觉门没有对象，等于这道门不存在）")
-        return 1
-    chrome = os.environ.get("MC_CHROME") or "C:/Program Files/Google/Chrome/Application/chrome.exe"
-    if not os.path.isfile(chrome):
-        say("  [FAIL] 找不到 Chrome：" + chrome + "（改 MC_CHROME 指路，或自己写 --no-web 担下来）")
-        return 1
-    result = subprocess.run(["node", "tools/ux_asserts.js"], cwd=REPO)
-    if result.returncode == 0:
-        say("  [OK] 视觉断言")
-        return 0
-    say("  [FAIL] 视觉断言（明细见上面几行；阈值在 tools/ux_asserts.js 顶部，改阈值要写进 docs/STATE.md）")
-    return 1
-
-
 def check_web_smoke(force, skip):
-    """Run the headless smoke suite, or say why it was not run.
+    """Run the ux-v2 headless smoke suite, or say why it was not run.
 
     @param force: user asked for it with --web
     @param skip: user opted out with --no-web
@@ -353,22 +288,17 @@ def check_web_smoke(force, skip):
         reason = "动了前端：" + shown
 
     say("  跑的原因：" + reason)
-    blockers = smoke_blockers()
-    if blockers:
-        for item in blockers:
-            say("  [FAIL] " + item)
-        say("  [FAIL] 无头浏览器冒烟（环境没就绪，等于这道门不存在）")
-        say("  修好环境重跑；确实要这次就提交，用 --no-web 显式跳过")
-        return 1
-
-    loose = unstaged_frontend()
-    if loose:
-        say("  注意：工作树里还有 %d 个前端文件没暂存，冒烟测的是工作树现在的样子" % len(loose))
-    result = subprocess.run(["node", "tools/web_smoke.js"], cwd=REPO)
+    say("  正式页是 ux-v2，冒烟跑 design/ux-v2/tools/qa/smoke.mjs")
+    env = os.environ.copy()
+    env["UXV2_PRE"] = "/runtime/web/"
+    env.setdefault("UXV2_PORT", "8793")
+    env.setdefault("UXV2_CDP", "9493")
+    result = subprocess.run(
+        ["node", "design/ux-v2/tools/qa/smoke.mjs"], cwd=REPO, env=env)
     if result.returncode == 0:
         say("  [OK] 无头浏览器冒烟")
         return 0
-    say("  [FAIL] 无头浏览器冒烟（逐条明细见 out/shots/web-report.json）")
+    say("  [FAIL] 无头浏览器冒烟（ux-v2 判据没过）")
     return 1
 
 
@@ -399,7 +329,6 @@ def main():
     failed += check_inference_stays_deleted()
     failed += check_math_text()
     failed += check_styles()
-    failed += check_ux(force, skip)
     failed += check_web_smoke(force, skip)
     say("\n===== 失败步骤数: %d =====" % failed)
     return 1 if failed else 0

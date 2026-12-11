@@ -9,7 +9,7 @@
  * 只有人眼看出来才有人管。这道门把它变成一条命令。
  *
  * 用法：node tools/css_token_check.js
- *   默认扫 app.css（硬判）与 runtime/web/js/*.js、index.html 里的内联 var()（只提示）。
+ *   默认扫 app.css（硬判）与 runtime/web/app.js、runtime/web/js/*.js、index.html 里的内联 var()（只提示）。
  *   内联那些不进退出码：视图 JS 里的 var() 可能是拼出来的字符串，误报率高，
  *   先当线索看，别当门。
  * 退出码：app.css 里未定义变量的个数（0 = 全都有定义）。
@@ -77,7 +77,7 @@ function where(label, nos) {
 }
 
 /**
- * Scan runtime/web/js/*.js and index.html for inline var() references.
+ * Scan runtime/web/app.js, runtime/web/js/*.js and index.html for inline var() references.
  *
  * 只提示，不判红：这些字符串可能是拼出来的。
  * @return {Array<{name: string, where: string}>}
@@ -90,6 +90,8 @@ function inlineRefs() {
       if (name.endsWith('.js')) files.push(path.join(JS_DIR, name));
     }
   }
+  const app = path.join(ROOT, 'runtime', 'web', 'app.js');
+  if (fs.existsSync(app)) files.push(app);
   if (fs.existsSync(HTML)) files.push(HTML);
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');

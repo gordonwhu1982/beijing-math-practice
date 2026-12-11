@@ -28,10 +28,8 @@ step "框架报告"   python tools/framework_status.py
 step "前端切片"   python tools/build_web.py
 step "题→知识点"   python tools/questions_kp_check.py
 if [ "${1:-}" = "--web" ]; then
-  # 2026-11-19：runtime/web 换成 ux-v2 那一版单文件 app.js（与 design/ux-v2/app 同源，
-  # 由 tools/sync_ui.py 保证三处一致）。旧三道 web 闸门（ux_asserts / web_smoke /
-  # web_detail_probe）判的是 js/views 架构的 hash 路由与 DOM 类名，换架构后一条都不成立 ——
-  # 留着跑只会满屏假红，把真问题埋掉。界面闸门改由 ux-v2 的 smoke 承担：
+  # 旧三道 web 闸门（ux_asserts / web_smoke / web_detail_probe）已于 2026-12-11 删除。
+  # 界面闸门由 ux-v2 的 smoke 承担：
   # 38 路由 × 3 视口，逐路由量 ovf / off / clip / tiny / tap / ghost / kx，退出码 = 失败条数。
   step "界面闸门(38 路由 × 3 视口)" env UXV2_PRE=/runtime/web/ UXV2_PORT=8786 UXV2_CDP=9536 node design/ux-v2/tools/qa/smoke.mjs
 fi
