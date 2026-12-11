@@ -10,7 +10,8 @@
  *         gradeTargets(graph, '一年级'|'七上'|'高一'|'选必二', subject?) -> {ids, volumes, label} | null
  *           默认 subject 为 math，不把英语卷进数学的整册；'english' 只取英语（含九全），'physics' 只取物理（八上、八下、九全），'all' 不限学科
  *         createSession(graph, ids, {mode:'screen', confirm}) -> 筛查会话：范围 = 目标本身，回溯不出范围，默认题量上限 SCREEN_LIMIT
- *         chapterSummary(graph, session) -> 按章汇总（薄弱章节在前）
+ *         filterByProgress(graph, ids, '上'|'下'|'全', curGrade, place?) -> {ids, deferred}：上学期时去掉本年级下册点（未学，不判薄弱）；place 换教材版本的落点
+ *         chapterSummary(graph, session, view?) -> 按章汇总（薄弱章节在前）；view 换教材版本的章与顺序
  *         layout(graph, session, summary) -> 路径图的分层布局
  *         judgeQuestion(question, userText) -> {verdict:'correct'|'wrong'|'manual', reason}
  *         judgeAnswer(user, reference) -> 同上（只按参考答案文本判，旧接口）
@@ -556,7 +557,7 @@
 
   /**
    * 初中："七上 第一章 有理数 1.1" -> {volume:'七上', chapterNo:'第一章', chapterName:'有理数', section:'1.1'}
-   * 小学："一年级上册 第1单元 单元名" 或 "一年级上册 综合与实践 活动名"
+   * 小学："一年级上册 第1单元 单元名" 或 "一年级上册 综合与实践 活动名"；九年级综合与实践同样是册级："九年级上册 综合与实践 活动名"
    */
   function parseChapter(chapter) {
     const s = chapter || '';
@@ -565,7 +566,9 @@
     // 资源页没有写进某一课的项目，例如「七年级上册 待核」。仍算进该册，不假装有单元号。
     const pend = /^([一二三四五六七八九])年级([上下全])册 待核$/.exec(s);
     if (pend) return { volume: pend[1] + pend[2], chapterNo: '待核', chapterName: '未挂到具体单元', section: '' };
-    const pi = /^([一二三四五六])年级([上下])册 (综合与实践) (.+)$/.exec(s);
+    const oldLesson = /^([一二三四五六七八九])年级([上下全])册 (旧版课时) (.+)$/.exec(s);
+    if (oldLesson) return { volume: oldLesson[1] + oldLesson[2], chapterNo: oldLesson[3], chapterName: oldLesson[4], section: '' };
+    const pi = /^([一二三四五六九])年级([上下])册 (综合与实践) (.+)$/.exec(s);
     if (pi) return { volume: pi[1] + pi[2], chapterNo: pi[3], chapterName: pi[4], section: '' };
     // 小学英语复习 / Recycle（如「四年级上册 复习 Let's help!」）
     const prev = /^([一二三四五六])年级([上下])册 (复习) (.+)$/.exec(s);
@@ -584,14 +587,45 @@
     const hs = /^(高[一二]|选必[一二三]) (数学建模|数学探究) (\S+)$/.exec(s);
     if (hs) return { volume: hs[1], chapterNo: hs[2], chapterName: hs[3], section: '' };
     const m = /^(\S+) (第\S+章) (\S+?)(?: (\S+))?$/.exec(s);
-    if (!m) return { volume: '', chapterNo: '', chapterName: s, section: '' };
-    return { volume: m[1], chapterNo: m[2], chapterName: m[3], section: m[4] || '' };
+    if (m) return { volume: m[1], chapterNo: m[2], chapterName: m[3], section: m[4] || '' };
+    // 高中化学章名可以有多个词，例如「铁 金属材料」「物质结构 元素周期律」，绪言/引言也没有「第×章」。
+    // 只在上面的通用格式对不上、且首词是必修一/二/三或选必一/二/三时使用。
+    // 数学、英语、物理已经对上的章节不会落到这里。
+    // 高中历史按「单元」编排：「必修一 第一单元 单元名 第1课」。
+    const unit = /^(必修[一二三]|选必[一二三]) (第\S+单元) (\S+?)(?: (\S+))?$/.exec(s);
+    if (unit) return { volume: unit[1], chapterNo: unit[2], chapterName: unit[3], section: unit[4] || '' };
+    // 高中思想政治按「课」编排，有必修四：「必修一 第一课 课名」。
+    const lesson = /^(必修[一二三四]|选必[一二三]) (第\S+课) (\S+?)(?: (\S+))?$/.exec(s);
+    if (lesson) return { volume: lesson[1], chapterNo: lesson[2], chapterName: lesson[3], section: lesson[4] || '' };
+    // 高中语文五册：必修上 第一单元 第1课，或 必修上 古诗词诵读 静女。不要套到化学、历史的「必修一」。
+    const zhBook = /^(必修[上下]|选必[上中下]) (第[一二三四五六七八]单元|古诗词诵读) (\S+)$/.exec(s);
+    if (zhBook) return { volume: zhBook[1], chapterNo: zhBook[2], chapterName: zhBook[3], section: '' };
+    const book = /^(必修[一二三]|选必[一二三])(?:\s+(.+))?$/.exec(s);
+    if (book) {
+      const rest = book[2] || '';
+      if (!rest || rest === '绪言' || rest === '引言') {
+        return { volume: book[1], chapterNo: rest || '绪言', chapterName: '', section: '' };
+      }
+      const ch = /^(第\S+章)\s+(.+)$/.exec(rest);
+      if (ch) {
+        let body = ch[2];
+        let section = '';
+        const sec = /^(.*)\s(\d+(?:\.\d+)*|整理与提升|实验活动\d*)$/.exec(body);
+        if (sec && sec[1]) {
+          body = sec[1];
+          section = sec[2];
+        }
+        return { volume: book[1], chapterNo: ch[1], chapterName: body, section: section };
+      }
+      return { volume: book[1], chapterNo: rest, chapterName: '', section: '' };
+    }
+    return { volume: '', chapterNo: '', chapterName: s, section: '' };
   }
 
-  /** 学科：显式 subject 优先，否则 cne_ 是英语、cnp_ 是物理、cnc_ 是语文、cns_ 是科学、cnd_ 是道德与法治、cnh_ 是历史、cng_ 是地理、cnb_ 是生物、cnk_ 是化学，其余算数学。 */
+  /** 学科：显式 subject 优先，否则 cne_ 是英语、cnp_ 是物理、cnc_ 是语文、cns_ 是科学、cnd_ 是道德与法治、cnh_ 是历史、cng_ 是地理、cnb_ 是生物、cnk_ 是化学、cnz_ 是思想政治，其余算数学。 */
   function subjectOf(topic) {
     if (!topic) return 'math';
-    if (topic.subject === 'english' || topic.subject === 'math' || topic.subject === 'physics' || topic.subject === 'chinese' || topic.subject === 'science' || topic.subject === 'morality' || topic.subject === 'history' || topic.subject === 'geography' || topic.subject === 'biology' || topic.subject === 'chemistry') return topic.subject;
+    if (topic.subject === 'english' || topic.subject === 'math' || topic.subject === 'physics' || topic.subject === 'chinese' || topic.subject === 'science' || topic.subject === 'morality' || topic.subject === 'history' || topic.subject === 'geography' || topic.subject === 'biology' || topic.subject === 'chemistry' || topic.subject === 'politics') return topic.subject;
     if (String(topic.id || '').indexOf('cne_') === 0) return 'english';
     if (String(topic.id || '').indexOf('cnp_') === 0) return 'physics';
     if (String(topic.id || '').indexOf('cnc_') === 0) return 'chinese';
@@ -601,6 +635,7 @@
     if (String(topic.id || '').indexOf('cng_') === 0) return 'geography';
     if (String(topic.id || '').indexOf('cnb_') === 0) return 'biology';
     if (String(topic.id || '').indexOf('cnk_') === 0) return 'chemistry';
+    if (String(topic.id || '').indexOf('cnz_') === 0) return 'politics';
     return 'math';
   }
 
@@ -633,8 +668,15 @@
       '必修第二册': ['必修二', '必修二（必修第二册）'],
       '必修三': ['必修三', '必修三（必修第三册）'],
       '必修第三册': ['必修三', '必修三（必修第三册）'],
+      '必修四': ['必修四', '必修四（必修第四册）'],
+      '必修第四册': ['必修四', '必修四（必修第四册）'],
       '选必四': ['选必四', '选必四（选择性必修第四册）'],
-      '选择性必修第四册': ['选必四', '选必四（选择性必修第四册）']
+      '选择性必修第四册': ['选必四', '选必四（选择性必修第四册）'],
+      '必修上': ['必修上', '必修上'],
+      '必修下': ['必修下', '必修下'],
+      '选必上': ['选必上', '选必上'],
+      '选必中': ['选必中', '选必中'],
+      '选必下': ['选必下', '选必下']
     };
     let volumes = null;
     let label = '';
@@ -663,23 +705,72 @@
     return ids.length ? { ids: ids, volumes: volumes, label: label } : null;
   }
 
+  /* ------------------------------------------------------------------ 学习进度（#56） */
+
+  /** 学习进度：'上' 上学期 / '下' 下学期 / '全' 已学完全年。 */
+  const PROGRESS_CHOICES = ['上', '下', '全'];
+
+  /** 按月份给默认进度：9–1 月上学期，2–7 月下学期，8 月已学完全年。 */
+  function defaultProgress(date) {
+    const m = (date || new Date()).getMonth() + 1;
+    if (m === 8) return '全';
+    return m >= 9 || m === 1 ? '上' : '下';
+  }
+
+  /** 学期标识（学年起始年 + 进度）。用户手动选的进度只在同一学期内有效，过了学期自动回到按月份的默认值。 */
+  function termKey(date) {
+    const d = date || new Date();
+    const m = d.getMonth() + 1;
+    const start = m >= 9 ? d.getFullYear() : d.getFullYear() - 1;
+    return start + '-' + defaultProgress(d);
+  }
+
+  /**
+   * 按学习进度过滤「被测目标点」候选池。进度为 '上' 时，去掉 curGrade 年级的下册知识点（还没学，不是不会）；
+   * 低年级的下册、semester 为「全」的点、其它年级的点都保留。curGrade 为 null 时，所有下册点都视为未学。
+   * 只用于挑目标；沿先修边回溯不经过这里（先修本来就更早）。
+   * 返回 { ids: 保留的, deferred: 因未学而排除的 }，顺序同入参。
+   * place(id, topic) 可选：返回 { grade, semester }（不同教材版本的落点），缺省读 topic 自己的 grade / semester；返回 null 当作保留。
+   */
+  function filterByProgress(graph, ids, progress, curGrade, place) {
+    if (progress !== '上') return { ids: ids.slice(), deferred: [] };
+    const keep = [];
+    const deferred = [];
+    ids.forEach(function (id) {
+      const t = graph.byId[id];
+      const at = place && t ? place(id, t) : t;
+      const later = !!at && at.semester === '下' && typeof at.grade === 'number' && (curGrade == null || at.grade === curGrade);
+      (later ? deferred : keep).push(id);
+    });
+    return { ids: keep, deferred: deferred };
+  }
+
   /**
    * 按章汇总：范围内每章的 掌握 / 不稳 / 薄弱 / 未测 数量和薄弱、不稳的知识点 id。
    * 章按教材顺序给出，再按「薄弱数多、不稳数多」稳定排序，薄弱的章排前面。
+   * view 可选：{ chapterOf(topic) -> {volume, chapterNo, chapterName}, order(topic) -> 数字 }，
+   * 给其它教材版本按自己的单元与顺序汇总；缺省按 topic.chapter 与 topics 文件顺序。
    */
-  function chapterSummary(graph, session) {
+  function chapterSummary(graph, session, view) {
     const inOrder = new Set(session.order);
     const byKey = Object.create(null);
     const list = [];
-    graph.topics.forEach(function (t) {
+    let source = graph.topics;
+    if (view && view.order) {
+      source = graph.topics.map(function (t, i) { return { t: t, k: view.order(t), i: i }; })
+        .sort(function (a, b) { return a.k - b.k || a.i - b.i; })
+        .map(function (x) { return x.t; });
+    }
+    source.forEach(function (t) {
       if (t.external || !inOrder.has(t.id)) return;
-      const c = parseChapter(t.chapter);
-      const key = c.volume + ' ' + c.chapterNo + ' ' + c.chapterName;
+      const c = view && view.chapterOf ? view.chapterOf(t) : parseChapter(t.chapter);
+      const parts = [c.volume, c.chapterNo, c.chapterName].filter(Boolean);
+      const key = parts.join(' ');
       let ch = byKey[key];
       if (!ch) {
         ch = byKey[key] = {
           key: key, volume: c.volume, chapterNo: c.chapterNo, chapterName: c.chapterName,
-          label: (c.volume ? c.volume + ' ' : '') + c.chapterNo + ' ' + c.chapterName,
+          label: parts.join(' '),
           total: 0, mastered: 0, shaky: 0, weak: 0, untested: 0, weakIds: [], shakyIds: [], untestedIds: [], _i: list.length
         };
         list.push(ch);
@@ -960,7 +1051,9 @@
     if (m) letter = m[1].toUpperCase();
     else {
       const n = normalizeText(raw);
-      const hit = choices.find(function (c) { return normalizeText(c.text) === n; });
+      // 基因型 Dd 与 dd 只差大小写，先按原文精确匹配，再按规范化文字匹配
+      const hit = choices.find(function (c) { return String(c.text).trim() === raw; })
+        || choices.find(function (c) { return normalizeText(c.text) === n; });
       if (hit) letter = hit.key;
     }
     if (!letter || keys.indexOf(letter) < 0) return { verdict: 'manual', reason: 'unrecognized' };
@@ -1063,6 +1156,10 @@
     layout: layout,
     parseChapter: parseChapter,
     gradeRank: gradeRank,
+    PROGRESS_CHOICES: PROGRESS_CHOICES,
+    defaultProgress: defaultProgress,
+    termKey: termKey,
+    filterByProgress: filterByProgress,
     resolveTargets: resolveTargets,
     normalizeText: normalizeText,
     judgeAnswer: judgeAnswer

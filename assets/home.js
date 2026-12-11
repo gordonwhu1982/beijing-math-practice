@@ -1,172 +1,172 @@
-/* 首页：统计和年级入口都从 data/*.json 计算，不写死数量。 */
+/* 首页：知识点 / 先修关系 / 题数 / 学科数都从 data 文件现算，不写死；年级入口按当前学科画。
+ * 首屏不拉题库：题数只读 data/questions/index.json（几百字节）。 */
 (function () {
   'use strict';
   var raw = location.hash.replace(/^#/, '');
   try { raw = decodeURIComponent(raw); } catch (e) { /* 保持原样 */ }
-  if (/^(?:cnm|cne|cnp|cnc|cns|cnd|cnh|cng|cnb|cnk)_[A-Za-z0-9]+$/.test(raw)) return;
+  if (/^(?:cnm|cne|cnp|cnc|cns|cnd|cnh|cng|cnb|cnk|cnz)_[A-Za-z0-9]+$/.test(raw)) return;
 
   var CN = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  var SUBJECT_KEYS = ['math', 'english', 'physics', 'chinese', 'science', 'morality', 'history', 'geography', 'biology', 'chemistry', 'politics'];
   var subjectParam = new URLSearchParams(location.search).get('subject');
-  var subject = subjectParam === 'english' || subjectParam === 'physics' || subjectParam === 'chinese' || subjectParam === 'science' || subjectParam === 'morality' || subjectParam === 'history' || subjectParam === 'geography' || subjectParam === 'biology' || subjectParam === 'chemistry' ? subjectParam : 'math';
-  var PREFIX = { math: 'cnm_', english: 'cne_', physics: 'cnp_', chinese: 'cnc_', science: 'cns_', morality: 'cnd_', history: 'cnh_', geography: 'cng_', biology: 'cnb_', chemistry: 'cnk_' };
-  var STD_PREFIX = { math: 'cms-', english: 'ces-', physics: 'cps-', chinese: 'ccs-', science: 'css-', morality: 'cds-', history: 'chs-', geography: 'cgs-', biology: 'cbs-', chemistry: 'cks-' };
+  var subject = SUBJECT_KEYS.indexOf(subjectParam) >= 0 ? subjectParam : 'math';
+  /* 非数学学科：页面标题、眉标、演示入口（年级用 diagnose 的册次写法）。数学是默认页，沿用 index.html 里的静态内容。 */
+  var SUBJECT_META = {
+    english: { name: '英语', demo: '四上', demoText: '看演示：四年级上册英语' },
+    physics: { name: '物理', demo: '八上', demoText: '看演示：八年级上册物理' },
+    chinese: { name: '语文', demo: '一上', demoText: '看演示：一年级上册语文' },
+    science: { name: '小学科学', demo: '一上', demoText: '看演示：一年级上册科学' },
+    morality: { name: '道德与法治', demo: '一上', demoText: '看演示：一年级上册道德与法治' },
+    history: { name: '历史', demo: '七上', demoText: '看演示：七年级上册历史' },
+    geography: { name: '地理', demo: '七上', demoText: '看演示：七年级上册地理' },
+    biology: { name: '生物', demo: '七上', demoText: '看演示：七年级上册生物' },
+    chemistry: { name: '化学', demo: '九上', demoText: '看演示：九年级上册化学' },
+    politics: { name: '思想政治', demo: '必修一', demoText: '看演示：必修一 中国特色社会主义' }
+  };
+
+  function $(id) { return document.getElementById(id); }
 
   function withSubject(href) {
     if (subject === 'math' || !href || href.indexOf('subject=') >= 0 || href.indexOf('http') === 0) return href;
     return href + (href.indexOf('?') >= 0 ? '&' : '?') + 'subject=' + subject;
   }
 
-  document.body.classList.toggle('subject-english', subject === 'english');
-  document.body.classList.toggle('subject-physics', subject === 'physics');
-  document.body.classList.toggle('subject-chinese', subject === 'chinese');
-  document.body.classList.toggle('subject-science', subject === 'science');
-  document.body.classList.toggle('subject-morality', subject === 'morality');
-  document.body.classList.toggle('subject-history', subject === 'history');
-  document.body.classList.toggle('subject-geography', subject === 'geography');
-  document.body.classList.toggle('subject-biology', subject === 'biology');
-  document.body.classList.toggle('subject-chemistry', subject === 'chemistry');
-  document.querySelectorAll('.subject-link').forEach(function (link) {
+  SUBJECT_KEYS.forEach(function (key) {
+    if (key !== 'math') document.body.classList.toggle('subject-' + key, subject === key);
+  });
+  document.querySelectorAll('.subject-link, .pill').forEach(function (link) {
     var on = link.getAttribute('data-subject') === subject;
     link.classList.toggle('on', on);
     if (on) link.setAttribute('aria-current', 'true');
     else link.removeAttribute('aria-current');
   });
-  document.querySelectorAll('.site-nav a:not(.subject-link):not(.entry-switch), a.brand').forEach(function (link) {
+  document.querySelectorAll('.site-nav a:not(.subject-link):not(.entry-switch), a.brand, a.entry-card').forEach(function (link) {
     var href = link.getAttribute('href');
     var next = withSubject(href);
     if (next && next !== href) link.setAttribute('href', next);
   });
-  if (subject === 'english') {
-    document.title = '英语 · 北京数学练习';
+  var meta = SUBJECT_META[subject];
+  if (meta) {
+    document.title = meta.name + ' · 北京数学练习';
     var eye = document.querySelector('.eyebrow');
-    if (eye) eye.textContent = '英语：三年级到高中';
-    var primary = document.querySelector('.hero-actions a.btn-primary');
-    var browse = document.querySelector('.hero-actions a.btn:not(.btn-primary)');
-    if (primary) primary.setAttribute('href', 'diagnose/?subject=english');
-    if (browse) browse.setAttribute('href', 'explore/?subject=english');
-    var demo = document.querySelector('.quiet-link a');
+    if (eye) eye.textContent = meta.name + ' · 知识图谱 · 查漏补缺';
+    var start = $('hero-start');
+    if (start) start.setAttribute('href', 'diagnose/?subject=' + subject);
+    var demo = $('hero-demo');
     if (demo) {
-      demo.setAttribute('href', 'diagnose/?subject=english&grade=' + encodeURIComponent('四上') + '&demo=1');
-      demo.textContent = '先看一遍演示：四年级上册英语';
+      demo.setAttribute('href', 'diagnose/?subject=' + subject + '&grade=' + encodeURIComponent(meta.demo) + '&demo=1');
+      demo.textContent = meta.demoText;
     }
-  } else if (subject === 'physics') {
-    document.title = '物理 · 北京数学练习';
-    var peye = document.querySelector('.eyebrow');
-    if (peye) peye.textContent = '物理：初中八、九年级 · 高中必修与选择性必修';
-    var pprimary = document.querySelector('.hero-actions a.btn-primary');
-    var pbrowse = document.querySelector('.hero-actions a.btn:not(.btn-primary)');
-    if (pprimary) pprimary.setAttribute('href', 'diagnose/?subject=physics');
-    if (pbrowse) pbrowse.setAttribute('href', 'explore/?subject=physics');
-    var pdemo = document.querySelector('.quiet-link a');
-    if (pdemo) {
-      pdemo.setAttribute('href', 'diagnose/?subject=physics&grade=' + encodeURIComponent('八上') + '&demo=1');
-      pdemo.textContent = '先看一遍演示：八年级上册物理';
-    }
-  } else if (subject === 'chinese') {
-    document.title = '语文 · 北京数学练习';
-    var zeye = document.querySelector('.eyebrow');
-    if (zeye) zeye.textContent = '语文：小学一至六年级 · 初中七至九年级 · 统编版';
-    var zprimary = document.querySelector('.hero-actions a.btn-primary');
-    var zbrowse = document.querySelector('.hero-actions a.btn:not(.btn-primary)');
-    if (zprimary) zprimary.setAttribute('href', 'diagnose/?subject=chinese');
-    if (zbrowse) zbrowse.setAttribute('href', 'explore/?subject=chinese');
-    var zdemo = document.querySelector('.quiet-link a');
-    if (zdemo) {
-      zdemo.setAttribute('href', 'diagnose/?subject=chinese&grade=' + encodeURIComponent('一上') + '&demo=1');
-      zdemo.textContent = '先看一遍演示：一年级上册语文';
-    }
-  } else if (subject === 'science') {
-    document.title = '小学科学 · 北京数学练习';
-    var seye = document.querySelector('.eyebrow');
-    if (seye) seye.textContent = '科学：小学一至六年级 · 教科版';
-    var sprimary = document.querySelector('.hero-actions a.btn-primary');
-    var sbrowse = document.querySelector('.hero-actions a.btn:not(.btn-primary)');
-    if (sprimary) sprimary.setAttribute('href', 'diagnose/?subject=science');
-    if (sbrowse) sbrowse.setAttribute('href', 'explore/?subject=science');
-    var sdemo = document.querySelector('.quiet-link a');
-    if (sdemo) {
-      sdemo.setAttribute('href', 'diagnose/?subject=science&grade=' + encodeURIComponent('一上') + '&demo=1');
-      sdemo.textContent = '先看一遍演示：一年级上册科学';
-    }
-  } else if (subject === 'morality') {
-    document.title = '道德与法治 · 北京数学练习';
-    var meye = document.querySelector('.eyebrow');
-    if (meye) meye.textContent = '道德与法治：小学与初中 · 统编版 · 只列出已录入册次（初中现含七上、七下、八上、八下；九年级未录入）';
-    var mprimary = document.querySelector('.hero-actions a.btn-primary');
-    var mbrowse = document.querySelector('.hero-actions a.btn:not(.btn-primary)');
-    if (mprimary) mprimary.setAttribute('href', 'diagnose/?subject=morality');
-    if (mbrowse) mbrowse.setAttribute('href', 'explore/?subject=morality');
-    var mdemo = document.querySelector('.quiet-link a');
-    if (mdemo) {
-      mdemo.setAttribute('href', 'diagnose/?subject=morality&grade=' + encodeURIComponent('一上') + '&demo=1');
-      mdemo.textContent = '先看一遍演示：一年级上册道德与法治';
-    }
-  } else if (subject === 'history') {
-    document.title = '初中历史 · 北京数学练习';
-    var heye = document.querySelector('.eyebrow');
-    if (heye) heye.textContent = '历史：初中七至九年级 · 统编版';
-    var hprimary = document.querySelector('.hero-actions a.btn-primary');
-    var hbrowse = document.querySelector('.hero-actions a.btn:not(.btn-primary)');
-    if (hprimary) hprimary.setAttribute('href', 'diagnose/?subject=history');
-    if (hbrowse) hbrowse.setAttribute('href', 'explore/?subject=history');
-    var hdemo = document.querySelector('.quiet-link a');
-    if (hdemo) {
-      hdemo.setAttribute('href', 'diagnose/?subject=history&grade=' + encodeURIComponent('七上') + '&demo=1');
-      hdemo.textContent = '先看一遍演示：七年级上册历史';
-    }
-  } else if (subject === 'geography') {
-    document.title = '初中地理 · 北京数学练习';
-    var geye = document.querySelector('.eyebrow');
-    if (geye) geye.textContent = '地理：初中七至八年级 · 人教版';
-    var gprimary = document.querySelector('.hero-actions a.btn-primary');
-    var gbrowse = document.querySelector('.hero-actions a.btn:not(.btn-primary)');
-    if (gprimary) gprimary.setAttribute('href', 'diagnose/?subject=geography');
-    if (gbrowse) gbrowse.setAttribute('href', 'explore/?subject=geography');
-    var gdemo = document.querySelector('.quiet-link a');
-    if (gdemo) {
-      gdemo.setAttribute('href', 'diagnose/?subject=geography&grade=' + encodeURIComponent('七上') + '&demo=1');
-      gdemo.textContent = '先看一遍演示：七年级上册地理';
-    }
-  } else if (subject === 'biology') {
-    document.title = '初中生物 · 北京数学练习';
-    var beye = document.querySelector('.eyebrow');
-    if (beye) beye.textContent = '生物：初中七至八年级 · 人教版';
-    var bprimary = document.querySelector('.hero-actions a.btn-primary');
-    var bbrowse = document.querySelector('.hero-actions a.btn:not(.btn-primary)');
-    if (bprimary) bprimary.setAttribute('href', 'diagnose/?subject=biology');
-    if (bbrowse) bbrowse.setAttribute('href', 'explore/?subject=biology');
-    var bdemo = document.querySelector('.quiet-link a');
-    if (bdemo) {
-      bdemo.setAttribute('href', 'diagnose/?subject=biology&grade=' + encodeURIComponent('七上') + '&demo=1');
-      bdemo.textContent = '先看一遍演示：七年级上册生物';
-    }
-  } else if (subject === 'chemistry') {
-    document.title = '化学 · 北京数学练习';
-    var ceye = document.querySelector('.eyebrow');
-    if (ceye) ceye.textContent = '化学：初中九年级 · 人教版';
-    var cprimary = document.querySelector('.hero-actions a.btn-primary');
-    var cbrowse = document.querySelector('.hero-actions a.btn:not(.btn-primary)');
-    if (cprimary) cprimary.setAttribute('href', 'diagnose/?subject=chemistry');
-    if (cbrowse) cbrowse.setAttribute('href', 'explore/?subject=chemistry');
-    var cdemo = document.querySelector('.quiet-link a');
-    if (cdemo) {
-      cdemo.setAttribute('href', 'diagnose/?subject=chemistry&grade=' + encodeURIComponent('九上') + '&demo=1');
-      cdemo.textContent = '先看一遍演示：九年级上册化学';
-    }
+    var art = document.querySelector('.hero-art');
+    if (art) art.hidden = true;
+  }
+
+  var more = $('pill-more');
+  var morePanel = $('subject-more');
+  if (more && morePanel && more.addEventListener) {
+    more.addEventListener('click', function () {
+      var open = morePanel.hidden;
+      morePanel.hidden = !open;
+      more.setAttribute('aria-expanded', open ? 'true' : 'false');
+      more.textContent = open ? '收起' : '展开';
+    });
+  }
+
+  function moralityJuniorEyebrow(topicList) {
+    var vols = [
+      [7, '上', '七上'], [7, '下', '七下'],
+      [8, '上', '八上'], [8, '下', '八下'],
+      [9, '上', '九上'], [9, '下', '九下']
+    ];
+    var has = {};
+    (topicList || []).forEach(function (topic) {
+      if (topic.grade >= 7 && topic.grade <= 9 && (topic.semester === '上' || topic.semester === '下')) {
+        has[String(topic.grade) + topic.semester] = true;
+      }
+    });
+    var present = [];
+    vols.forEach(function (row) {
+      if (has[String(row[0]) + row[1]]) present.push(row[2]);
+    });
+    var junior = present.length ? ('初中现含' + present.join('、')) : '初中册次尚未录入';
+    var g9note = '九年级未录入';
+    if (has['9上'] && has['9下']) g9note = '九年级上下册均已录入';
+    else if (has['9上']) g9note = '九下未录入';
+    else if (has['9下']) g9note = '九上未录入';
+    return '统编版：小学与初中 · 只列出已录入册次（' + junior + '；' + g9note + '）';
   }
 
   function setText(id, value) {
-    var node = document.getElementById(id);
+    var node = $(id);
     if (node) node.textContent = value;
   }
 
+  function fmt(n) { return Number(n).toLocaleString('en-US'); }
+
+  /* 「今日学习」卡：汇总当前孩子（站内 active child，没有则 guest 桶）——错题待复测、今日英语一句、
+   * 到期旧句复习、连续学习天数；当前桶有英语 / 打卡进度或有到期错题时显示。什么都没有就整张隐藏，不占位。
+   * 待复测数沿用第一批口径：全部孩子（含 guest）合计，分散在多个孩子名下时标「（全部孩子合计）」。 */
+  function setHidden(id, hidden) {
+    var node = $(id);
+    if (node) node.hidden = !!hidden;
+  }
+  function currentBucket() {
+    try {
+      var cur = window.CnmChildren && window.CnmChildren.current && window.CnmChildren.current();
+      return cur && cur.id ? cur.id : 'guest';
+    } catch (e) { return 'guest'; }
+  }
+  function renderDueHome() {
+    var box = $('due-home');
+    if (!box) return;
+    var bucket = currentBucket();
+    var en = null, streak = 0, hasProgress = false;
+    try {
+      if (window.CnmEnglish && window.CnmEnglish.todayState) {
+        en = window.CnmEnglish.todayState(bucket, Date.now());
+        hasProgress = en.doneCount > 0;
+      }
+    } catch (e) { en = null; }
+    try {
+      if (window.CnmActivity && window.CnmActivity.streak) {
+        streak = window.CnmActivity.streak(bucket, Date.now());
+        if (window.CnmActivity.hasAny && window.CnmActivity.hasAny(bucket)) hasProgress = true;
+      }
+    } catch (e) { streak = 0; }
+    var show = hasProgress;
+    var n = 0, spread = false;
+    try {
+      if (window.CnmWrong && window.CnmWrong.dueTotal) {
+        n = window.CnmWrong.dueTotal(Date.now());
+        spread = n > 0 && !!window.CnmWrong.dueBuckets && window.CnmWrong.dueBuckets(Date.now()) > 1;
+      }
+    } catch (e) { n = 0; spread = false; }
+    if (n > 0) setText('due-home-n', String(n));
+    show = show || n > 0;
+    setHidden('due-home-all', !spread);
+    setHidden('due-home-line', !(n > 0));
+    setHidden('today-en-line', !en);
+    if (en) {
+      setText('today-en-state', en.finished ? '30 句已学完' : (en.completedToday ? '已完成' : '未学'));
+      var rn = en.reviewTotal || 0;
+      if (rn > 0) setText('today-en-review-n', String(rn));
+      setHidden('today-en-review', !(rn > 0));
+    }
+    if (streak > 0) setText('today-streak-n', String(streak));
+    setHidden('today-streak-line', !(streak > 0));
+    box.hidden = !show;
+  }
+  renderDueHome();
+  if (window.addEventListener) {
+    window.addEventListener('pageshow', renderDueHome);
+  }
+
   function fail(message) {
-    var box = document.getElementById('load-error');
+    var box = $('load-error');
     if (!box) return;
     box.hidden = false;
     box.textContent = message;
   }
-
 
   function renderBlindHome(allTopics) {
     var box = document.getElementById('blind-home');
@@ -248,12 +248,24 @@
   }
 
   var homeLoadToken = subject;
+  var PREFIX_SUBJECT = { cnm_: 'math', cne_: 'english', cnp_: 'physics', cnc_: 'chinese', cns_: 'science', cnd_: 'morality', cnh_: 'history', cng_: 'geography', cnb_: 'biology', cnk_: 'chemistry', cnz_: 'politics' };
+  function subjectOfId(id) {
+    return PREFIX_SUBJECT[String(id || '').slice(0, 4)] || 'math';
+  }
+
+  /* 题数：只读索引，不拉任何题目文件；失败只把题数显示成 — */
+  fetchJsonWithRetry('data/questions/index.json', 2).then(function (index) {
+    if (typeof (index && index.total) !== 'number') throw new Error('数据格式无法识别');
+    setText('n-questions', fmt(index.total));
+  }).catch(function () {
+    setText('n-questions', '—');
+  });
+
   Promise.all([
     fetch('data/topics.json'),
-    fetch('data/dependencies.json'),
-    fetch('data/cn-curriculum-standards.json')
+    fetch('data/dependencies.json')
   ]).then(function (responses) {
-    responses.forEach(function (response, index) {
+    responses.forEach(function (response) {
       if (!response.ok) throw new Error('HTTP ' + response.status);
     });
     return Promise.all(responses.map(function (response) { return response.json(); }));
@@ -262,37 +274,16 @@
     var allTopics = data[0];
     var topics = data[0];
     var deps = data[1];
-    var standards = data[2];
     if (!Array.isArray(topics) || !Array.isArray(deps)) {
       throw new Error('数据格式无法识别');
     }
-    var items = standards && Array.isArray(standards.items) ? standards.items : [];
-    function subjectOfId(id) {
-      id = String(id || '');
-      if (id.indexOf('cne_') === 0) return 'english';
-      if (id.indexOf('cnp_') === 0) return 'physics';
-      if (id.indexOf('cnc_') === 0) return 'chinese';
-      if (id.indexOf('cns_') === 0) return 'science';
-      if (id.indexOf('cnd_') === 0) return 'morality';
-      if (id.indexOf('cnh_') === 0) return 'history';
-      if (id.indexOf('cng_') === 0) return 'geography';
-      if (id.indexOf('cnb_') === 0) return 'biology';
-      if (id.indexOf('cnk_') === 0) return 'chemistry';
-      return 'math';
-    }
-    function subjectOfStd(id) {
-      id = String(id || '');
-      if (id.indexOf('ces-') === 0) return 'english';
-      if (id.indexOf('cps-') === 0) return 'physics';
-      if (id.indexOf('ccs-') === 0) return 'chinese';
-      if (id.indexOf('css-') === 0) return 'science';
-      if (id.indexOf('cds-') === 0) return 'morality';
-      if (id.indexOf('chs-') === 0) return 'history';
-      if (id.indexOf('cgs-') === 0) return 'geography';
-      if (id.indexOf('cbs-') === 0) return 'biology';
-      if (id.indexOf('cks-') === 0) return 'chemistry';
-      return 'math';
-    }
+    var seen = {};
+    allTopics.forEach(function (topic) { seen[topic.subject || subjectOfId(topic.id)] = true; });
+    setText('n-topics', fmt(allTopics.length));
+    setText('n-edges', fmt(deps.length));
+    setText('n-subjects', String(Object.keys(seen).length));
+    setText('cover-morality', moralityJuniorEyebrow(allTopics.filter(function (topic) { return (topic.subject || subjectOfId(topic.id)) === 'morality'; })));
+
     var wantEnglish = subject === 'english';
     var wantPhysics = subject === 'physics';
     var wantPrimary = subject === 'science';
@@ -300,27 +291,10 @@
     var wantGeography = subject === 'geography';
     var wantBiology = subject === 'biology';
     var wantChemistry = subject === 'chemistry';
+    var wantPolitics = subject === 'politics';
     topics = topics.filter(function (topic) { return (topic.subject || subjectOfId(topic.id)) === subject; });
-    deps = deps.filter(function (edge) { return subjectOfId(edge.topicId) === subject; });
-    items = items.filter(function (item) { return subjectOfStd(item.id) === subject; });
-    setText('n-topics', String(topics.length));
-    setText('n-edges', String(deps.length));
-    setText('n-questions', '…');
-    setText('n-standards', String(items.length));
 
-    /* 题库较大，单独加载，不挡统计和年级入口；失败只把题目数显示成 — */
-    var qToken = homeLoadToken;
-    fetchJsonWithRetry('data/questions.json', 2).then(function (questions) {
-      if (qToken !== subject) return;
-      if (!Array.isArray(questions)) throw new Error('数据格式无法识别');
-      var count = questions.filter(function (question) { return subjectOfId(question.topicId) === subject; }).length;
-      setText('n-questions', String(count));
-    }).catch(function () {
-      if (qToken !== subject) return;
-      setText('n-questions', '—');
-    });
-
-    var grades = document.getElementById('grades');
+    var grades = $('grades');
     if (!grades) return;
     grades.replaceChildren();
     grades.removeAttribute('aria-busy');
@@ -343,8 +317,8 @@
       link.append(stage, name, count, split);
       grades.append(link);
     }
-    var from = wantPhysics ? 8 : (wantEnglish ? 3 : (wantChemistry ? 9 : (wantHistory || wantGeography || wantBiology ? 7 : 1)));
-    var to = wantPrimary ? 6 : (wantChemistry ? 9 : (wantGeography || wantBiology ? 8 : 9));
+    var from = wantPolitics ? 10 : (wantPhysics ? 8 : (wantEnglish ? 3 : (wantChemistry ? 9 : (wantHistory || wantGeography || wantBiology ? 7 : 1))));
+    var to = wantPolitics ? 9 : (wantPrimary ? 6 : (wantChemistry ? 9 : (wantGeography || wantBiology ? 8 : 9)));
     for (var g = from; g <= to; g++) {
       var list = topics.filter(function (topic) { return topic.grade === g; });
       var up = list.filter(function (topic) { return topic.semester === '上'; }).length;
@@ -361,16 +335,50 @@
       var href = subject !== 'math' ? 'explore/?subject=' + subject + '&grade=' + g : 'explore/?grade=' + g;
       addCard(g, g <= 6 ? '小学' : (wantPhysics ? '初中物理' : '初中'), CN[g] + '年级', g <= 6 ? 'is-primary' : 'is-junior', splitText, href);
     }
-    if (wantPrimary || subject === 'chinese' || subject === 'morality') {
-      /* 语文、道德与法治到九年级且无高中；科学只到六年级。道德与法治空年级不画卡片 */
-    } else if (wantHistory) {
-      /* 初中历史只到九年级 */
-    } else if (wantGeography) {
-      /* 初中地理只到八年级 */
-    } else if (wantBiology) {
-      /* 初中生物只到八年级，九年级没有生物课 */
+    if (wantPrimary || subject === 'morality') {
+      /* 道德与法治到九年级且无高中；科学只到六年级。道德与法治空年级不画卡片 */
+    } else if (subject === 'chinese') {
+      var zhHsTitle = { 10: '必修上', 11: '必修下', 12: '选必上', 13: '选必中', 14: '选必下' };
+      [10, 11, 12, 13, 14].forEach(function (g) {
+        if (topics.some(function (topic) { return topic.grade === g; })) {
+          addCard(g, '高中语文', zhHsTitle[g], 'is-senior', zhHsTitle[g], 'explore/?subject=chinese&grade=' + g);
+        }
+      });
+    } else if (wantHistory || wantGeography || wantBiology) {
+      var srName = wantHistory ? '高中历史' : wantGeography ? '高中地理' : '高中生物';
+      var srTitle = wantHistory
+        ? { 10: '中外历史纲要（上）', 11: '中外历史纲要（下）', 12: '选择性必修第一册', 13: '选择性必修第二册', 14: '选择性必修第三册' }
+        : wantGeography
+        ? { 10: '必修第一册', 11: '必修第二册', 12: '选择性必修第一册', 13: '选择性必修第二册', 14: '选择性必修第三册' }
+        : { 10: '必修1 分子与细胞', 11: '必修2 遗传与进化', 12: '选择性必修1 稳态与调节', 13: '选择性必修2 生物与环境', 14: '选择性必修3 生物技术与工程' };
+      var srWord = { 10: '必修一', 11: '必修二', 12: '选必一', 13: '选必二', 14: '选必三' };
+      [10, 11, 12, 13, 14].forEach(function (g) {
+        if (topics.some(function (topic) { return topic.grade === g; })) {
+          addCard(g, srName, srWord[g], 'is-senior', srTitle[g], 'explore/?subject=' + subject + '&grade=' + g);
+        }
+      });
+    } else if (wantPolitics) {
+      var polWord = { 10: '必修一', 11: '必修二', 12: '必修三', 13: '必修四', 14: '选必一', 15: '选必二', 16: '选必三' };
+      var polTitle = {
+        10: '中国特色社会主义', 11: '经济与社会', 12: '政治与法治', 13: '哲学与文化',
+        14: '当代国际政治与经济', 15: '法律与生活', 16: '逻辑与思维'
+      };
+      [10, 11, 12, 13, 14, 15, 16].forEach(function (g) {
+        if (topics.some(function (topic) { return topic.grade === g; })) {
+          addCard(g, '高中思想政治', polWord[g], 'is-senior', polTitle[g], 'explore/?subject=politics&grade=' + g);
+        }
+      });
     } else if (wantChemistry) {
-      /* 初中化学只开九年级，没有小学、七八年级和高中卡片 */
+      var chemHsB1 = topics.filter(function (topic) { return topic.grade === 10; });
+      var chemHsB2 = topics.filter(function (topic) { return topic.grade === 11; });
+      if (chemHsB1.length) addCard(10, '高中化学', '必修一', 'is-senior', '必修第一册', 'explore/?subject=chemistry&grade=10');
+      if (chemHsB2.length) addCard(11, '高中化学', '必修二', 'is-senior', '必修第二册', 'explore/?subject=chemistry&grade=11');
+      var chemHsS1 = topics.filter(function (topic) { return topic.grade === 12; });
+      if (chemHsS1.length) addCard(12, '高中化学', '选必一', 'is-senior', '选择性必修第一册', 'explore/?subject=chemistry&grade=12');
+      var chemHsS2 = topics.filter(function (topic) { return topic.grade === 13; });
+      if (chemHsS2.length) addCard(13, '高中化学', '选必二', 'is-senior', '选择性必修第二册', 'explore/?subject=chemistry&grade=13');
+      var chemHsS3 = topics.filter(function (topic) { return topic.grade === 14; });
+      if (chemHsS3.length) addCard(14, '高中化学', '选必三', 'is-senior', '选择性必修第三册', 'explore/?subject=chemistry&grade=14');
     } else if (wantPhysics) {
       addCard(10, '高中物理', '必修一', 'is-senior', '必修第一册', 'explore/?subject=physics&grade=10');
       addCard(11, '高中物理', '必修二', 'is-senior', '必修第二册', 'explore/?subject=physics&grade=11');

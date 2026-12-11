@@ -11,12 +11,18 @@
   var DOMAIN_ORDER = ['数与代数', '图形与几何', '统计与概率', '综合与实践'];
   var SCI_DOMAIN_ORDER = ['物质科学', '生命科学', '地球与宇宙科学', '技术与工程'];
   var MOR_DOMAIN_ORDER = ['生活与安全', '学校生活', '家庭与亲情', '社会规则', '公民与国家', '自然与环境'];
-  var HIS_DOMAIN_ORDER = ['中国古代史', '中国近代史', '中国现代史', '世界古代史', '世界近代史', '世界现代史'];
-  var GEO_DOMAIN_ORDER = ['地球与地图', '世界地理', '中国地理'];
-  var BIO_DOMAIN_ORDER = ['生物体的结构层次', '生物的多样性', '生物与环境', '植物的生活', '人体生理与健康', '遗传与进化', '生物学与社会·跨学科实践'];
+  var HIS_DOMAIN_ORDER = ['中国古代史', '中国近代史', '中国现代史', '世界古代史', '世界近代史', '世界现代史', '国家制度与社会治理', '经济与社会生活', '文化交流与传播'];
+  var GEO_DOMAIN_ORDER = ['地球与地图', '世界地理', '中国地理', '自然地理基础', '人文地理基础', '区域发展', '资源环境与国家安全'];
+  var BIO_DOMAIN_ORDER = ['生物体的结构层次', '生物的多样性', '生物与环境', '植物的生活', '人体生理与健康', '遗传与进化', '生物学与社会·跨学科实践', '分子与细胞', '稳态与调节', '生物技术与工程'];
   var CHEM_DOMAIN_ORDER = ['科学探究与化学实验', '物质的性质与应用', '物质的组成与结构', '物质的化学变化', '化学与社会·跨学科实践'];
+  var POL_DOMAIN_ORDER = ['中国特色社会主义', '经济与社会', '政治与法治', '哲学与文化', '当代国际政治与经济', '法律与生活', '逻辑与思维'];
   var ZH_DOMAIN_ORDER = ['拼音', '识字写字', '词语', '句子', '阅读理解', '古诗文积累', '文言文阅读', '名著阅读', '习作基础'];
 
+  var CC = window.CnmChildren;
+  var Ed = window.CnmEdition;
+  var P = null;            // 沪教版落点表；人教版为 null，目录走原来的 topic.grade / semester / chapter
+  var hujiaoP = null;
+  var editionError = '';
   var topics = [];
   var deps = [];
   var aliases = {};
@@ -123,7 +129,53 @@
     15: ['选必三', '选必三 · 选择性必修第三册'],
     16: ['选必四', '选必四 · 选择性必修第四册']
   };
+  // 化学沿用数学式分册：12 是选必一，不是英语/物理的必修三。
+  var CHEM_BOOK = {
+    10: ['必修一', '必修一 · 必修第一册'],
+    11: ['必修二', '必修二 · 必修第二册'],
+    12: ['选必一', '选必一 · 选择性必修第一册'],
+    13: ['选必二', '选必二 · 选择性必修第二册'],
+    14: ['选必三', '选必三 · 选择性必修第三册']
+  };
+  // 化学、历史、地理、生物按册编号：12 是选必一，不是英语/物理的必修三。
+  function bookBySubject() { return subject === 'chemistry' || subject === 'history' || subject === 'geography' || subject === 'biology' || subject === 'politics'; }
+  var SENIOR_BOOK_TITLE = {
+    history: {
+      10: ['必修一', '必修一 · 中外历史纲要（上）'], 11: ['必修二', '必修二 · 中外历史纲要（下）'],
+      12: ['选必一', '选必一 · 选择性必修第一册 国家制度与社会治理'], 13: ['选必二', '选必二 · 选择性必修第二册 经济与社会生活'],
+      14: ['选必三', '选必三 · 选择性必修第三册 文化交流与传播']
+    },
+    geography: {
+      10: ['必修一', '必修一 · 必修第一册'], 11: ['必修二', '必修二 · 必修第二册'],
+      12: ['选必一', '选必一 · 选择性必修第一册 自然地理基础'], 13: ['选必二', '选必二 · 选择性必修第二册 区域发展'],
+      14: ['选必三', '选必三 · 选择性必修第三册 资源、环境与国家安全']
+    },
+    biology: {
+      10: ['必修一', '必修一 · 必修1 分子与细胞'], 11: ['必修二', '必修二 · 必修2 遗传与进化'],
+      12: ['选必一', '选必一 · 选择性必修1 稳态与调节'], 13: ['选必二', '选必二 · 选择性必修2 生物与环境'],
+      14: ['选必三', '选必三 · 选择性必修3 生物技术与工程']
+    },
+    politics: {
+      10: ['必修一', '必修一 · 中国特色社会主义'], 11: ['必修二', '必修二 · 经济与社会'],
+      12: ['必修三', '必修三 · 政治与法治'], 13: ['必修四', '必修四 · 哲学与文化'],
+      14: ['选必一', '选必一 · 当代国际政治与经济'], 15: ['选必二', '选必二 · 法律与生活'],
+      16: ['选必三', '选必三 · 逻辑与思维']
+    }
+  };
+  function seniorBook(grade) {
+    if (subject === 'chemistry') return CHEM_BOOK[grade];
+    return (SENIOR_BOOK_TITLE[subject] || {})[grade];
+  }
+  var ZH_BOOK = {
+    10: ['必修上', '必修上'],
+    11: ['必修下', '必修下'],
+    12: ['选必上', '选必上'],
+    13: ['选必中', '选必中'],
+    14: ['选必下', '选必下']
+  };
   function gradeWord(grade) {
+    if (subject === 'chinese' && ZH_BOOK[grade]) return ZH_BOOK[grade][0];
+    if (bookBySubject() && seniorBook(grade)) return seniorBook(grade)[0];
     if ((subject === 'english' || subject === 'physics') && EN_BOOK[grade]) return EN_BOOK[grade][0];
     if (grade === 10) return '高一';
     if (grade === 11) return '高二';
@@ -133,6 +185,8 @@
     return CN[grade] + '年级';
   }
   function gradeLabel(topic) {
+    if (subject === 'chinese' && ZH_BOOK[topic.grade]) return ZH_BOOK[topic.grade][1];
+    if (bookBySubject() && seniorBook(topic.grade)) return seniorBook(topic.grade)[1];
     if ((subject === 'english' || subject === 'physics') && EN_BOOK[topic.grade]) return EN_BOOK[topic.grade][1];
     if (topic.grade === 10) return '高一 · 必修第一册';
     if (topic.grade === 11) return '高二 · 必修第二册';
@@ -157,8 +211,48 @@
     var model = /^(高[一二]|选必[一二三]) (数学建模|数学探究) (\S+)$/.exec(text);
     if (model) return model[2] + ' ' + model[3];
     var junior = /^\S+\s+(第\S+章)\s+(.+)$/.exec(text);
-    if (junior) return junior[1] + ' ' + junior[2].replace(/\s+\d+(?:\.\d+)*$/, '');
+    if (junior) return junior[1] + ' ' + junior[2].replace(/\s+(?:\d+(?:\.\d+)*|整理与提升|实验活动\d+)$/, '');
+    if (/^必修[一二三]\s+绪言$/.test(text)) return '绪言';
+    var zhHs = /^(?:必修[上下]|选必[上中下]) (.+)$/.exec(text);
+    if (zhHs) return zhHs[1];
+    var lesson = /^(?:必修[一二三四]|选必[一二三]) (第\S+课 .+)$/.exec(text);
+    if (lesson) return lesson[1];
     return text;
+  }
+
+  /* 数学册次：沪教版时「年级册次」「章节」用映射落点，没有落点写「该版本暂未覆盖」，不显示人教册次 */
+  function volumeTextFor(topic) {
+    if (!P) return gradeLabel(topic);
+    var p = Ed.placementOf(P, topic.id);
+    return p ? Ed.volumeTitle(p.grade, p.term) : Ed.UNCOVERED;
+  }
+  function chapterTextFor(topic) { return P ? Ed.chapterText(P, topic) : topic.chapter; }
+  function wantEdition() { return subject === 'math' && CC ? CC.currentEdition('math') : 'renjiao'; }
+  async function loadEdition() {
+    editionError = '';
+    if (wantEdition() === 'hujiao') {
+      try {
+        if (!hujiaoP) hujiaoP = await Ed.load({ base: '../', version: 'hujiao', subject: 'math', stage: 'primary' });
+        P = hujiaoP;
+      } catch (error) {
+        P = null;
+        editionError = '沪教版册次文件加载失败，请刷新后重试（不会退回人教版册次）。';
+      }
+    } else P = null;
+    var row = $('edition-row');
+    if (row) {
+      row.hidden = subject !== 'math';
+      $('fEdition').value = wantEdition();
+    }
+  }
+  async function switchEdition(value) {
+    if (!CC.setEdition('math', value)) return;
+    await loadEdition();
+    if (editionError) { showLoadError(editionError); return; }
+    renderList();
+    renderDetail();
+    highlight(false);
+    if (selected) renderGraph();
   }
 
   function readHash() {
@@ -279,7 +373,7 @@
 
   function topicSubject(topic) {
     if (!topic) return 'math';
-    if (topic.subject === 'english' || topic.subject === 'physics' || topic.subject === 'chinese' || topic.subject === 'science' || topic.subject === 'morality' || topic.subject === 'history' || topic.subject === 'geography' || topic.subject === 'biology' || topic.subject === 'chemistry') return topic.subject;
+    if (topic.subject === 'english' || topic.subject === 'physics' || topic.subject === 'chinese' || topic.subject === 'science' || topic.subject === 'morality' || topic.subject === 'history' || topic.subject === 'geography' || topic.subject === 'biology' || topic.subject === 'chemistry' || topic.subject === 'politics') return topic.subject;
     var id = String(topic.id || '');
     if (id.indexOf('cne_') === 0) return 'english';
     if (id.indexOf('cnp_') === 0) return 'physics';
@@ -290,6 +384,7 @@
     if (id.indexOf('cng_') === 0) return 'geography';
     if (id.indexOf('cnb_') === 0) return 'biology';
     if (id.indexOf('cnk_') === 0) return 'chemistry';
+    if (id.indexOf('cnz_') === 0) return 'politics';
     return 'math';
   }
 
@@ -298,7 +393,28 @@
     return href + (href.indexOf('?') >= 0 ? '&' : '?') + 'subject=' + subject;
   }
 
+  /* 沪教版：年级筛选比较落点年级；有年级筛选时没有落点的点不出现；六年级和初中以上没有落点，列表为空 */
+  function passFilterEdition(topic) {
+    var p = Ed.placementOf(P, topic.id);
+    if (grade) {
+      if (!p || String(p.grade) !== grade) return false;
+    } else if (p) {
+      if (stage === 'j' || stage === 'h') return false;
+    } else {
+      if (stage === 'p' && topic.grade > 6) return false;
+      if (stage === 'j' && (topic.grade < 7 || topic.grade > 9)) return false;
+      if (stage === 'h' && topic.grade < 10) return false;
+    }
+    if (domain && topic.domain !== domain) return false;
+    if (query) {
+      var blob = (topic.name + '\n' + topic.description + '\n' + Ed.chapterText(P, topic) + '\n' + topic.id + '\n' + topic.domain).toLowerCase();
+      if (blob.indexOf(query) < 0 && !aliasHitIds.has(topic.id)) return false;
+    }
+    return true;
+  }
+
   function passFilter(topic) {
+    if (P) return passFilterEdition(topic);
     if (subject === 'english') {
       if (stage === 'p' && topic.grade > 6) return false;
       if (stage === 'j' && (topic.grade < 7 || topic.grade > 9)) return false;
@@ -317,7 +433,62 @@
     return true;
   }
 
+  function topicButton(topic) {
+    return el('button', {
+      type: 'button',
+      class: 'topic-item' + (topic.id === selected ? ' sel' : ''),
+      'data-jump': topic.id
+    }, el('span', { class: 'nm', text: topic.name }), el('span', { class: 'meta', text: topic.domain }));
+  }
+
+  /* 沪教版目录：册按落点年级、学期；册内按映射文件里的单元先后；没有落点的点在最底下单独一组 */
+  function renderListEdition() {
+    recomputeAliasHits();
+    var matched = topics.filter(passFilter);
+    var placed = matched.filter(function (topic) { return Ed.isCovered(P, topic.id); }).map(function (topic) { return topic.id; });
+    var uncovered = matched.filter(function (topic) { return !Ed.isCovered(P, topic.id); });
+    var groups = Ed.groupByUnit(P, placed);
+    var box = $('list');
+    box.replaceChildren();
+    var filtering = !!(query || grade || stage || domain);
+    var draft = Ed.draftNote(P);
+    var shown = 0;
+    var gradeNumber = parseInt(grade, 10);
+    if (gradeNumber === 6) box.append(el('p', { class: 'muted', id: 'edition-note', text: Ed.PREP_NOTE, style: 'padding:12px' }));
+    else if (gradeNumber >= 7) box.append(el('p', { class: 'muted', id: 'edition-note', text: Ed.BEYOND_PRIMARY_NOTE, style: 'padding:12px' }));
+    groups.volumes.forEach(function (volume) {
+      var count = volume.units.reduce(function (sum, unit) { return sum + unit.ids.length; }, 0);
+      shown += count;
+      var volumeHas = volume.units.some(function (unit) { return unit.ids.indexOf(selected) >= 0; });
+      var details = el('details', { class: 'vol' });
+      details.open = filtering || volumeHas;
+      details.append(el('summary', null, volume.title, el('span', { class: 'count-pill', text: ' ' + count }),
+        draft ? el('span', { class: 'muted', text: ' · ' + draft }) : null));
+      volume.units.forEach(function (unit) {
+        var unitDetails = el('details', { class: 'chap' });
+        unitDetails.open = !!query || unit.ids.indexOf(selected) >= 0;
+        unitDetails.append(el('summary', { text: unit.unit }));
+        unit.ids.forEach(function (id) { unitDetails.append(topicButton(byId.get(id))); });
+        details.append(unitDetails);
+      });
+      box.append(details);
+    });
+    if (uncovered.length) {
+      shown += uncovered.length;
+      var has = uncovered.some(function (topic) { return topic.id === selected; });
+      var group = el('details', { class: 'vol', id: 'uncovered-group' });
+      group.open = !!query || has;
+      group.append(el('summary', null, Ed.UNCOVERED, el('span', { class: 'count-pill', text: ' ' + uncovered.length })));
+      uncovered.forEach(function (topic) { group.append(topicButton(topic)); });
+      box.append(group);
+    }
+    if (!shown) box.append(el('p', { class: 'muted', text: '没有匹配的知识点。', style: 'padding:12px' }));
+    $('count').textContent = '显示 ' + shown + ' / ' + topics.length;
+  }
+
   function renderList() {
+    if (editionError) { showLoadError(editionError); return; }
+    if (P) { renderListEdition(); return; }
     recomputeAliasHits();
     var volumes = [];
     var volumeMap = new Map();
@@ -420,7 +591,7 @@
     return el('button', { type: 'button', class: 'rel-row', 'data-jump': edge.id },
       badge(edge.strength),
       el('span', { class: 'rel-name', text: other ? other.name : edge.id }),
-      el('span', { class: 'rel-where', text: other ? gradeLabel(other) : '' }),
+      el('span', { class: 'rel-where', text: other ? volumeTextFor(other) : '' }),
       edge.reason ? el('span', { class: 'why', text: edge.reason }) : null);
   }
 
@@ -434,7 +605,7 @@
       box.replaceChildren(el('div', { class: 'detail-empty' },
         el('h1', { text: '选择一个知识点' }),
         el('p', { text: '可以搜索，也可以按年级、册、章展开。选中之后，中间只画它附近的先修，以及后面一层会用到它的知识点。' })));
-      document.title = subject === 'english' ? '知识图谱 · 英语' : subject === 'physics' ? '知识图谱 · 物理' : subject === 'chinese' ? '知识图谱 · 语文' : subject === 'science' ? '知识图谱 · 小学科学' : subject === 'morality' ? '知识图谱 · 道德与法治' : subject === 'history' ? '知识图谱 · 初中历史' : subject === 'geography' ? '知识图谱 · 初中地理' : subject === 'biology' ? '知识图谱 · 初中生物' : subject === 'chemistry' ? '知识图谱 · 初中化学' : '知识图谱 · 北京数学练习';
+      document.title = subject === 'english' ? '知识图谱 · 英语' : subject === 'physics' ? '知识图谱 · 物理' : subject === 'chinese' ? '知识图谱 · 语文' : subject === 'science' ? '知识图谱 · 小学科学' : subject === 'morality' ? '知识图谱 · 道德与法治' : subject === 'history' ? '知识图谱 · 历史' : subject === 'geography' ? '知识图谱 · 地理' : subject === 'biology' ? '知识图谱 · 生物' : subject === 'chemistry' ? '知识图谱 · 化学' : subject === 'politics' ? '知识图谱 · 思想政治' : '知识图谱 · 北京数学练习';
       return;
     }
     var topic = byId.get(selected);
@@ -457,10 +628,10 @@
       href: diagHref
     }, '诊断这个知识点'));
     parts.push(el('dl', { class: 'meta-grid' },
-      metaItem('年级册次', gradeLabel(topic)),
+      metaItem('年级册次', volumeTextFor(topic) + (P && Ed.isCovered(P, topic.id) && Ed.draftNote(P) ? ' · ' + Ed.draftNote(P) : '')),
       metaItem('领域', topic.domain),
       metaItem('类型', TYPE_ZH[topic.type] || topic.type),
-      metaItem('章节', topic.chapter, true)));
+      metaItem('章节', chapterTextFor(topic), true)));
     if (topic.description) parts.push(el('p', { class: 'desc', text: topic.description }));
     if (topic.root_reason) parts.push(el('p', { class: 'root-reason', text: topic.root_reason }));
 
@@ -648,7 +819,7 @@
     var elements = [];
     gradeMembers.forEach(function (ids, grade) {
       var tone = paint(grade, colors);
-      var word = gradeWord(grade);
+      var word = (P ? '人教版' : '') + gradeWord(grade);
       var name = word + '·' + ids.length + '个';
       ids.forEach(function (id) { gradeOf.set(id, grade); });
       elements.push({
@@ -910,7 +1081,7 @@
   function fillDomain() {
     var seen = {};
     topics.forEach(function (topic) { if (topic.domain) seen[topic.domain] = true; });
-    var domainOrder = subject === 'chinese' ? ZH_DOMAIN_ORDER : subject === 'science' ? SCI_DOMAIN_ORDER : subject === 'morality' ? MOR_DOMAIN_ORDER : subject === 'history' ? HIS_DOMAIN_ORDER : subject === 'geography' ? GEO_DOMAIN_ORDER : subject === 'biology' ? BIO_DOMAIN_ORDER : subject === 'chemistry' ? CHEM_DOMAIN_ORDER : DOMAIN_ORDER;
+    var domainOrder = subject === 'chinese' ? ZH_DOMAIN_ORDER : subject === 'science' ? SCI_DOMAIN_ORDER : subject === 'morality' ? MOR_DOMAIN_ORDER : subject === 'history' ? HIS_DOMAIN_ORDER : subject === 'geography' ? GEO_DOMAIN_ORDER : subject === 'biology' ? BIO_DOMAIN_ORDER : subject === 'chemistry' ? CHEM_DOMAIN_ORDER : subject === 'politics' ? POL_DOMAIN_ORDER : DOMAIN_ORDER;
     var names = domainOrder.filter(function (name) { return seen[name]; });
     Object.keys(seen).forEach(function (name) { if (names.indexOf(name) < 0) names.push(name); });
     var select = $('fDomain');
@@ -921,8 +1092,13 @@
   function readSubject() {
     var params = new URLSearchParams(location.search);
     var explicit = params.get('subject');
-    if (explicit === 'english' || explicit === 'math' || explicit === 'physics' || explicit === 'chinese' || explicit === 'science' || explicit === 'morality' || explicit === 'history' || explicit === 'geography' || explicit === 'biology' || explicit === 'chemistry') return explicit;
+    if (explicit === 'english' || explicit === 'math' || explicit === 'physics' || explicit === 'chinese' || explicit === 'science' || explicit === 'morality' || explicit === 'history' || explicit === 'geography' || explicit === 'biology' || explicit === 'chemistry' || explicit === 'politics') return explicit;
     var hash = readHash();
+    if (/^cnz_[A-Za-z0-9]+$/.test(hash)) {
+      params.set('subject', 'politics');
+      history.replaceState(null, '', location.pathname + '?' + params.toString() + '#' + hash);
+      return 'politics';
+    }
     if (/^cnk_[A-Za-z0-9]+$/.test(hash)) {
       params.set('subject', 'chemistry');
       history.replaceState(null, '', location.pathname + '?' + params.toString() + '#' + hash);
@@ -981,6 +1157,7 @@
     document.body.classList.toggle('subject-geography', subject === 'geography');
     document.body.classList.toggle('subject-biology', subject === 'biology');
     document.body.classList.toggle('subject-chemistry', subject === 'chemistry');
+    document.body.classList.toggle('subject-politics', subject === 'politics');
     document.querySelectorAll('.site-nav a:not(.subject-link):not(.entry-switch), a.brand').forEach(function (link) {
       var href = link.getAttribute('href');
       var next = withSubject(href);
@@ -1041,7 +1218,7 @@
     if (subject === 'history') {
       document.querySelectorAll('#stage-tabs [data-stage]').forEach(function (button) {
         var hisStage = button.getAttribute('data-stage');
-        button.hidden = hisStage === 'p' || hisStage === 'h';
+        button.hidden = hisStage === 'p';
       });
       var hisGrade = $('fGrade');
       hisGrade.replaceChildren();
@@ -1049,15 +1226,19 @@
       [7, 8, 9].forEach(function (g) {
         hisGrade.append(el('option', { value: String(g), text: CN[g] + '年级' }));
       });
+      [[10, '必修一 · 中外历史纲要（上）'], [11, '必修二 · 中外历史纲要（下）'], [12, '选必一 · 国家制度与社会治理'],
+        [13, '选必二 · 经济与社会生活'], [14, '选必三 · 文化交流与传播']].forEach(function (row) {
+        hisGrade.append(el('option', { value: String(row[0]), text: row[1] }));
+      });
       var hisSample = $('pick-sample');
       if (hisSample) hisSample.textContent = '先看看「远古时期的人类活动」';
-      document.title = '知识图谱 · 初中历史';
+      document.title = '知识图谱 · 历史';
       return;
     }
     if (subject === 'geography') {
       document.querySelectorAll('#stage-tabs [data-stage]').forEach(function (button) {
         var geoStage = button.getAttribute('data-stage');
-        button.hidden = geoStage === 'p' || geoStage === 'h';
+        button.hidden = geoStage === 'p';
       });
       var geoGrade = $('fGrade');
       geoGrade.replaceChildren();
@@ -1065,15 +1246,19 @@
       [7, 8].forEach(function (g) {
         geoGrade.append(el('option', { value: String(g), text: CN[g] + '年级' }));
       });
+      [[10, '必修第一册'], [11, '必修第二册'], [12, '选择性必修第一册 · 自然地理基础'],
+        [13, '选择性必修第二册 · 区域发展'], [14, '选择性必修第三册 · 资源、环境与国家安全']].forEach(function (row) {
+        geoGrade.append(el('option', { value: String(row[0]), text: row[1] }));
+      });
       var geoSample = $('pick-sample');
       if (geoSample) geoSample.textContent = '先看看「地球的宇宙环境」';
-      document.title = '知识图谱 · 初中地理';
+      document.title = '知识图谱 · 地理';
       return;
     }
     if (subject === 'biology') {
       document.querySelectorAll('#stage-tabs [data-stage]').forEach(function (button) {
         var bioStage = button.getAttribute('data-stage');
-        button.hidden = bioStage === 'p' || bioStage === 'h';
+        button.hidden = bioStage === 'p';
       });
       var bioGrade = $('fGrade');
       bioGrade.replaceChildren();
@@ -1081,39 +1266,64 @@
       [7, 8].forEach(function (g) {
         bioGrade.append(el('option', { value: String(g), text: CN[g] + '年级' }));
       });
+      [[10, '必修1 · 分子与细胞'], [11, '必修2 · 遗传与进化'], [12, '选择性必修1 · 稳态与调节'],
+        [13, '选择性必修2 · 生物与环境'], [14, '选择性必修3 · 生物技术与工程']].forEach(function (row) {
+        bioGrade.append(el('option', { value: String(row[0]), text: row[1] }));
+      });
       var bioSample = $('pick-sample');
       if (bioSample) bioSample.textContent = '先看看「观察周边环境中的生物」';
-      document.title = '知识图谱 · 初中生物';
+      document.title = '知识图谱 · 生物';
+      return;
+    }
+    if (subject === 'politics') {
+      document.querySelectorAll('#stage-tabs [data-stage]').forEach(function (button) {
+        var polStage = button.getAttribute('data-stage');
+        button.hidden = polStage === 'p' || polStage === 'j';
+      });
+      var polGrade = $('fGrade');
+      polGrade.replaceChildren();
+      polGrade.append(el('option', { value: '', text: '全部册次' }));
+      [[10, '必修1 · 中国特色社会主义'], [11, '必修2 · 经济与社会'], [12, '必修3 · 政治与法治'],
+        [13, '必修4 · 哲学与文化'], [14, '选择性必修1 · 当代国际政治与经济'],
+        [15, '选择性必修2 · 法律与生活'], [16, '选择性必修3 · 逻辑与思维']].forEach(function (row) {
+        polGrade.append(el('option', { value: String(row[0]), text: row[1] }));
+      });
+      var polSample = $('pick-sample');
+      if (polSample) polSample.textContent = '先看看「社会形态的本质特征」';
+      document.title = '知识图谱 · 思想政治';
       return;
     }
     if (subject === 'chemistry') {
       document.querySelectorAll('#stage-tabs [data-stage]').forEach(function (button) {
         var chemStage = button.getAttribute('data-stage');
-        button.hidden = chemStage === 'p' || chemStage === 'h';
+        button.hidden = chemStage === 'p';
       });
       var chemGrade = $('fGrade');
       chemGrade.replaceChildren();
       chemGrade.append(el('option', { value: '', text: '全部年级' }));
-      [9].forEach(function (g) {
-        chemGrade.append(el('option', { value: String(g), text: CN[g] + '年级' }));
-      });
+      chemGrade.append(el('option', { value: '9', text: '九年级' }));
+      chemGrade.append(el('option', { value: '10', text: '必修第一册' }));
+      chemGrade.append(el('option', { value: '11', text: '必修第二册' }));
+      chemGrade.append(el('option', { value: '12', text: '选择性必修第一册' }));
+      chemGrade.append(el('option', { value: '13', text: '选择性必修第二册' }));
+      chemGrade.append(el('option', { value: '14', text: '选择性必修第三册' }));
       var chemSample = $('pick-sample');
       if (chemSample) chemSample.textContent = '先看看「质量守恒定律」';
-      document.title = '知识图谱 · 初中化学';
+      document.title = '知识图谱 · 化学';
       return;
     }
     if (subject === 'chinese') {
-      document.querySelectorAll('#stage-tabs [data-stage]').forEach(function (button) {
-        button.hidden = button.getAttribute('data-stage') === 'h';
-      });
       var zhGrade = $('fGrade');
       zhGrade.replaceChildren();
       zhGrade.append(el('option', { value: '', text: '全部年级' }));
       [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (g) {
         zhGrade.append(el('option', { value: String(g), text: CN[g] + '年级' }));
       });
+      [[10, '必修上'], [11, '必修下'], [12, '选必上'], [13, '选必中'], [14, '选必下']].forEach(function (row) {
+        zhGrade.append(el('option', { value: String(row[0]), text: row[1] }));
+      });
       var zhSample = $('pick-sample');
-      if (zhSample) zhSample.textContent = '先看看「静夜思」';
+      if (zhSample) zhSample.textContent = '先看看「沁园春·长沙」';
       document.title = '知识图谱 · 语文';
       return;
     }
@@ -1151,11 +1361,12 @@
   function applyQuery() {
     var params = new URLSearchParams(location.search);
     var gradeValue = params.get('grade') || '';
-    var gradeOk = subject === 'english' ? /^(?:[3-9]|1[0-6])$/ : subject === 'physics' ? /^(?:[89]|1[0-5])$/ : subject === 'history' ? /^[7-9]$/ : subject === 'geography' || subject === 'biology' ? /^[78]$/ : subject === 'chemistry' ? /^9$/ : subject === 'chinese' || subject === 'morality' ? /^[1-9]$/ : subject === 'science' ? /^[1-6]$/ : /^(?:[1-9]|1[0-4])$/;
+    var gradeOk = subject === 'english' ? /^(?:[3-9]|1[0-6])$/ : subject === 'physics' ? /^(?:[89]|1[0-5])$/ : subject === 'history' ? /^(?:[7-9]|1[0-4])$/ : subject === 'geography' || subject === 'biology' ? /^(?:[78]|1[0-4])$/ : subject === 'chemistry' ? /^(?:9|1[0-4])$/ : subject === 'politics' ? /^1[0-6]$/ : subject === 'chinese' ? /^(?:[1-9]|1[0-4])$/ : subject === 'morality' ? /^[1-9]$/ : subject === 'science' ? /^[1-6]$/ : /^(?:[1-9]|1[0-4])$/;
     if (gradeOk.test(gradeValue)) grade = gradeValue;
     var stageValue = params.get('stage') || '';
     if (stageValue === 'p' || stageValue === 'j' || stageValue === 'h') stage = stageValue;
-    if ((subject === 'chinese' || subject === 'morality') && stage === 'h') stage = '';
+    if (subject === 'morality' && stage === 'h') stage = '';
+    if (subject === 'politics' && (stage === 'p' || stage === 'j')) stage = '';
     domain = params.get('domain') || '';
   }
 
@@ -1198,6 +1409,7 @@
       renderList();
       highlight(false);
     });
+    $('fEdition').addEventListener('change', function () { switchEdition($('fEdition').value); });
     $('fGrade').addEventListener('change', function () {
       grade = $('fGrade').value;
       if (subject === 'english') {
@@ -1329,7 +1541,7 @@
   async function loadQuestions() {
     questionsByTopic = new Map();
     try {
-      var response = await fetch('../data/questions.json');
+      var response = await fetch('../data/questions/' + subject + '.json');
       if (!response.ok) return;
       var rows = await response.json();
       if (!Array.isArray(rows)) return;
@@ -1386,7 +1598,8 @@
   syncDepthButtons();
   applyQuery();
   bind();
-  load().then(function () { return loadQuestions(); }).then(function () {
+  load().then(function () { return loadQuestions(); }).then(function () { return loadEdition(); }).then(function () {
+    if (editionError) { showLoadError(editionError); return; }
     fillMoralityGrades();
     fillDomain();
     syncControls();
