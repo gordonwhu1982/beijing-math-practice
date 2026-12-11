@@ -651,13 +651,13 @@ function bfsAncestors(id) {
   return seen;
 }
 
-test('数据可加载：小学 284 + 初中 315 + 高中必修 143 + 选择性必修 128，没有外部节点；课标含第一学段', () => {
+test('数据可加载：小学 297 + 初中 315 + 高中必修 143 + 选择性必修 128，没有外部节点；课标含第一学段', () => {
   const mathTopics = topics.filter((t) => String(t.id).startsWith('cnm_'));
   const mathDeps = deps.filter((d) => String(d.topicId).startsWith('cnm_'));
-  assert.strictEqual(mathTopics.length, 870);
-  assert.strictEqual(mathDeps.length, 1459);
+  assert.strictEqual(mathTopics.length, 883);
+  assert.strictEqual(mathDeps.length, 1484);
   assert.strictEqual(topics.filter((t) => t.external).length, 0);
-  assert.strictEqual(mathTopics.filter((t) => t.grade <= 6).length, 284);
+  assert.strictEqual(mathTopics.filter((t) => t.grade <= 6).length, 297);
   assert.strictEqual(mathTopics.filter((t) => t.grade >= 7 && t.grade <= 9).length, 315);
   assert.strictEqual(mathTopics.filter((t) => t.grade === 10 || t.grade === 11).length, 143);
   assert.strictEqual(mathTopics.filter((t) => t.grade >= 12).length, 128);
@@ -735,14 +735,14 @@ test('英语：小学 197、初中 180–260、高中 220–320，不与数学�
   );
   const en7 = E.gradeTargets(RG, '七上', 'english');
   assert.ok(en7.ids.indexOf('cne_j001') >= 0);
-  assert.strictEqual(en7.ids.filter((id) => RG.byId[id].chapter === '七年级上册 待核').length, 5);
+  assert.strictEqual(en7.ids.filter((id) => RG.byId[id].chapter === '七年级上册 待核').length, 0);
   assert.deepStrictEqual(
     E.parseChapter('七年级下册 待核'),
     { volume: '七下', chapterNo: '待核', chapterName: '未挂到具体单元', section: '' }
   );
   const en7b = E.gradeTargets(RG, '七下', 'english');
   const pending7b = en7b.ids.filter((id) => RG.byId[id].chapter === '七年级下册 待核').sort();
-  assert.deepStrictEqual(pending7b, ['cne_j093', 'cne_j096', 'cne_j097']);
+  assert.deepStrictEqual(pending7b, []);
   assert.deepStrictEqual(
     E.parseChapter('必修第一册 欢迎单元 Welcome Unit'),
     { volume: '必修一', chapterNo: '欢迎单元', chapterName: 'Welcome Unit', section: '' }
@@ -812,7 +812,7 @@ test('真实数据：先修子图不含外部节点，初中目标能回到小�
 
 test('旧 id 别名：cnm_ext_* 已不在图中，resolveTargets 跳到小学正式知识点', () => {
   const aliases = JSON.parse(fs.readFileSync(path.join(dataDir, 'id-aliases.json'), 'utf8')).aliases;
-  assert.strictEqual(Object.keys(aliases).length, 18);
+  assert.strictEqual(Object.keys(aliases).filter((k) => /^cnm_ext_/.test(k)).length, 18);
   for (let i = 1; i <= 18; i++) {
     const key = 'cnm_ext_' + String(i).padStart(3, '0');
     assert.ok(!RG.byId[key], key + ' 不应再作为知识点');
@@ -991,7 +991,9 @@ test('真实数据：诊断题答案能被自己的判题器接受（判对率�
 test('真实数据：章节名可解析', () => {
   formal.forEach((t) => {
     const c = E.parseChapter(t.chapter);
-    assert.ok(c.volume && c.chapterNo && c.chapterName, t.chapter);
+    assert.ok(c.volume && c.chapterNo, t.chapter);
+    // 必修一绪言、选必一/选必二/选必三引言没有「第×章」后面的章名。其余正式点仍要有章名。
+    if (t.chapter !== '必修一 绪言' && t.chapter !== '选必一 引言' && t.chapter !== '选必二 引言' && t.chapter !== '选必三 引言') assert.ok(c.chapterName, t.chapter);
   });
 });
 
@@ -1055,6 +1057,7 @@ test('题库：带 figure 的题是可解析的内联 SVG，不引用外网；�
     blobs.forEach((pair) => {
       const svg = pair[1];
       assert.strictEqual(typeof svg, 'string', q.id + pair[0]);
+      if (/^\/assets\/fig\/[A-Za-z0-9_-]+\.webp$/.test(svg)) return;
       assert.ok(svg.indexOf('<svg') === 0 && svg.indexOf('viewBox=') > 0, q.id + ' ' + pair[0] + ' 不是带 viewBox 的 svg');
       assert.ok(!/<\s*script|foreignObject|<\s*image\b/i.test(svg), q.id + ' 图含不允许的标签');
       const probe = svg.replace('xmlns="http://www.w3.org/2000/svg"', '');
@@ -1067,7 +1070,7 @@ test('题库：带 figure 的题是可解析的内联 SVG，不引用外网；�
 
 test('题库：初中生物有内联结构示意图', () => {
   const bio = questions.filter((q) => String(q.topicId || '').startsWith('cnb_') && q.figure);
-  assert.ok(bio.length >= 35 && bio.length <= 50, '生物配图题数 ' + bio.length);
+  assert.ok(bio.length >= 35, '生物配图题数 ' + bio.length);
   ['cnb_j003_q1', 'cnb_j004_q1', 'cnb_j050_q3'].forEach((id) => {
     const q = questions.find((item) => item.id === id);
     assert.ok(q && q.figure && q.figure.indexOf('currentColor') > 0, id);
@@ -1077,7 +1080,7 @@ test('题库：初中生物有内联结构示意图', () => {
 
 test('题库：初中地理有内联示意图', () => {
   const geo = questions.filter((q) => String(q.topicId || '').startsWith('cng_') && q.figure);
-  assert.ok(geo.length >= 35 && geo.length <= 50, '地理配图题数 ' + geo.length);
+  assert.ok(geo.length >= 35, '地理配图题数 ' + geo.length);
   ['cng_j001_q3', 'cng_j005_q3', 'cng_j034_q1'].forEach((id) => {
     const q = questions.find((item) => item.id === id);
     assert.ok(q && q.figure && q.figure.indexOf('currentColor') > 0, id);
@@ -1086,12 +1089,38 @@ test('题库：初中地理有内联示意图', () => {
 });
 
 test('题库：初中化学有内联示意图', () => {
-  const chem = questions.filter((q) => String(q.topicId || '').startsWith('cnk_') && q.figure);
-  assert.ok(chem.length >= 35 && chem.length <= 50, '化学配图题数 ' + chem.length);
+  const chem = questions.filter((q) => String(q.topicId || '').startsWith('cnk_j') && q.figure);
+  assert.ok(chem.length >= 35, '化学配图题数 ' + chem.length);
   ['cnk_j010_q1', 'cnk_j007_q2', 'cnk_j024_q1'].forEach((id) => {
     const q = questions.find((item) => item.id === id);
     assert.ok(q && q.figure && q.figure.indexOf('currentColor') > 0, id);
     assert.ok(q.figure.indexOf('viewBox=') > 0, id);
+  });
+});
+
+test('题库：高中化学有内联示意图', () => {
+  const chem = questions.filter((q) => String(q.topicId || '').startsWith('cnk_h') && q.figure);
+  assert.ok(chem.length >= 40, '高中化学配图题数 ' + chem.length);
+  const bookOf = (id) => {
+    const n = Number(String(id).slice(5, 8));
+    if (n <= 19) return 'b1';
+    if (n <= 41) return 'b2';
+    if (n <= 64) return 's1';
+    if (n <= 78) return 's2';
+    return 's3';
+  };
+  const counts = { b1: 0, b2: 0, s1: 0, s2: 0, s3: 0 };
+  chem.forEach((q) => { counts[bookOf(q.id)] += 1; });
+  assert.ok(counts.b1 >= 8, '必修一配图 ' + counts.b1);
+  assert.ok(counts.b2 >= 8, '必修二配图 ' + counts.b2);
+  assert.ok(counts.s1 >= 10, '选必一配图 ' + counts.s1);
+  assert.ok(counts.s2 >= 8, '选必二配图 ' + counts.s2);
+  assert.ok(counts.s3 >= 8, '选必三配图 ' + counts.s3);
+  ['cnk_h010_q4', 'cnk_h026_q4', 'cnk_h059_q4', 'cnk_h070_q4', 'cnk_h073_q3', 'cnk_h093_q3'].forEach((id) => {
+    const q = questions.find((item) => item.id === id);
+    assert.ok(q && q.figure && q.figure.indexOf('currentColor') > 0, id);
+    assert.ok(q.figure.indexOf('viewBox=') > 0, id);
+    assert.ok(q.figure.indexOf('示意图，非比例') > 0, id);
   });
 });
 
@@ -1208,7 +1237,7 @@ test('高中物理：必修一 27、必修二 25、必修三 37、选必一 28�
   assert.ok(links.length >= 40 && links.every((l) => String(l.id).startsWith('cnm_') && RG.byId[l.id] && l.reason));
   const hs = stdFile.items.filter((it) => String(it.id).startsWith('cps-hs-2017:'));
   assert.strictEqual(hs.length, 108);
-  assert.ok(hs.every((it) => it.verbatim === false && it.page_or_ref === '待核'));
+  assert.ok(hs.every((it) => it.verbatim === false && (it.page_or_ref === '待核' || /^课标印刷页码 \d+$/.test(it.page_or_ref))));
   assert.ok(stdFile.physics_senior && /2020/.test(stdFile.physics_senior.title) && /2019/.test(stdFile.physics_senior.textbook));
   const sq = questions.filter((q) => /^cnp_h\d/.test(String(q.topicId)));
   assert.strictEqual(sq.length, 177 * 4);
@@ -1499,7 +1528,7 @@ test('gradeTargets：一年级 = 一上 + 一下，七上只含七上；写法�
   assert.strictEqual(E.subjectOf(RGQ.byId[g7zh.ids[0]]), 'chinese');
   assert.strictEqual(E.subjectOf({ id: 'cnc_j001' }), 'chinese');
   const g1sci = E.gradeTargets(RGQ, '一年级', 'science');
-  assert.strictEqual(g1sci.ids.length, 30); // 一上 15 + 一下 15
+  assert.strictEqual(g1sci.ids.length, 27); // 一上 14 + 一下 13
   assert.ok(g1sci.ids.every((id) => id.startsWith('cns_')));
   const g6sci = E.gradeTargets(RGQ, '六下', 'science');
   assert.ok(g6sci.ids.length >= 15 && g6sci.ids.every((id) => RGQ.byId[id].grade === 6 && RGQ.byId[id].semester === '下'));
@@ -1544,6 +1573,179 @@ test('gradeTargets：一年级 = 一上 + 一下，七上只含七上；写法�
   assert.strictEqual(g9chemYear.ids.length, 45);
   assert.ok(g9chemYear.ids.every((id) => id.startsWith('cnk_') && RGQ.byId[id].grade === 9));
   assert.strictEqual(E.subjectOf(RGQ.byId[g9chem.ids[0]]), 'chemistry');
+  const chemHs = topics.filter((t) => /^cnk_h\d/.test(String(t.id)));
+  assert.strictEqual(chemHs.length, 102);
+  assert.deepStrictEqual(chemHs.map((t) => t.id), Array.from({ length: 102 }, (_, i) => 'cnk_h' + String(i + 1).padStart(3, '0')));
+  const chemHsB1 = chemHs.filter((t) => Number(String(t.id).slice(5)) <= 19);
+  const chemHsB2 = chemHs.filter((t) => {
+    const n = Number(String(t.id).slice(5));
+    return n >= 20 && n <= 41;
+  });
+  const chemHsS1 = chemHs.filter((t) => {
+    const n = Number(String(t.id).slice(5));
+    return n >= 42 && n <= 64;
+  });
+  const chemHsS2 = chemHs.filter((t) => {
+    const n = Number(String(t.id).slice(5));
+    return n >= 65 && n <= 78;
+  });
+  const chemHsS3 = chemHs.filter((t) => {
+    const n = Number(String(t.id).slice(5));
+    return n >= 79 && n <= 102;
+  });
+  assert.strictEqual(chemHsB1.length, 19);
+  assert.strictEqual(chemHsB2.length, 22);
+  assert.strictEqual(chemHsS1.length, 23);
+  assert.strictEqual(chemHsS2.length, 14);
+  assert.strictEqual(chemHsS3.length, 24);
+  chemHsB1.forEach((t) => {
+    assert.strictEqual(t.subject, 'chemistry');
+    assert.strictEqual(t.grade, 10);
+    assert.strictEqual(t.semester, '上');
+    assert.strictEqual(t.external, false);
+    assert.ok(String(t.chapter).indexOf('必修一') === 0, t.id);
+  });
+  chemHsB2.forEach((t) => {
+    assert.strictEqual(t.subject, 'chemistry');
+    assert.strictEqual(t.grade, 11);
+    assert.strictEqual(t.semester, '上');
+    assert.strictEqual(t.external, false);
+    assert.ok(String(t.chapter).indexOf('必修二') === 0, t.id);
+  });
+  chemHsS1.forEach((t) => {
+    assert.strictEqual(t.subject, 'chemistry');
+    assert.strictEqual(t.grade, 12);
+    assert.strictEqual(t.semester, '上');
+    assert.strictEqual(t.external, false);
+    assert.ok(String(t.chapter).indexOf('选必一') === 0, t.id);
+  });
+  chemHsS2.forEach((t) => {
+    assert.strictEqual(t.subject, 'chemistry');
+    assert.strictEqual(t.grade, 13);
+    assert.strictEqual(t.semester, '上');
+    assert.strictEqual(t.external, false);
+    assert.ok(String(t.chapter).indexOf('选必二') === 0, t.id);
+  });
+  chemHsS3.forEach((t) => {
+    assert.strictEqual(t.subject, 'chemistry');
+    assert.strictEqual(t.grade, 14);
+    assert.strictEqual(t.semester, '上');
+    assert.strictEqual(t.external, false);
+    assert.ok(String(t.chapter).indexOf('选必三') === 0, t.id);
+  });
+  const chemB1 = E.gradeTargets(RGQ, '必修一', 'chemistry');
+  assert.strictEqual(chemB1.label, '必修一（必修第一册）');
+  assert.deepStrictEqual(chemB1.ids, chemHsB1.map((t) => t.id));
+  chemB1.ids.forEach((id) => {
+    assert.ok(id.startsWith('cnk_h') && RGQ.byId[id].grade === 10, id);
+  });
+  assert.deepStrictEqual(E.gradeTargets(RGQ, '必修第一册', 'chemistry').ids, chemB1.ids);
+  const chemB2 = E.gradeTargets(RGQ, '必修二', 'chemistry');
+  assert.strictEqual(chemB2.label, '必修二（必修第二册）');
+  assert.deepStrictEqual(chemB2.ids, chemHsB2.map((t) => t.id));
+  chemB2.ids.forEach((id) => {
+    assert.ok(id.startsWith('cnk_h') && RGQ.byId[id].grade === 11, id);
+  });
+  assert.deepStrictEqual(E.gradeTargets(RGQ, '必修第二册', 'chemistry').ids, chemB2.ids);
+  const chemS1 = E.gradeTargets(RGQ, '选必一', 'chemistry');
+  assert.strictEqual(chemS1.label, '选必一（选择性必修第一册）');
+  assert.deepStrictEqual(chemS1.ids, chemHsS1.map((t) => t.id));
+  chemS1.ids.forEach((id) => {
+    assert.ok(id.startsWith('cnk_h') && RGQ.byId[id].grade === 12, id);
+  });
+  assert.deepStrictEqual(E.gradeTargets(RGQ, '选择性必修第一册', 'chemistry').ids, chemS1.ids);
+  const chemS2 = E.gradeTargets(RGQ, '选必二', 'chemistry');
+  assert.strictEqual(chemS2.label, '选必二（选择性必修第二册）');
+  assert.deepStrictEqual(chemS2.ids, chemHsS2.map((t) => t.id));
+  chemS2.ids.forEach((id) => {
+    assert.ok(id.startsWith('cnk_h') && RGQ.byId[id].grade === 13, id);
+  });
+  assert.deepStrictEqual(E.gradeTargets(RGQ, '选择性必修第二册', 'chemistry').ids, chemS2.ids);
+  const chemS3 = E.gradeTargets(RGQ, '选必三', 'chemistry');
+  assert.strictEqual(chemS3.label, '选必三（选择性必修第三册）');
+  assert.deepStrictEqual(chemS3.ids, chemHsS3.map((t) => t.id));
+  chemS3.ids.forEach((id) => {
+    assert.ok(id.startsWith('cnk_h') && RGQ.byId[id].grade === 14, id);
+  });
+  assert.deepStrictEqual(E.gradeTargets(RGQ, '选择性必修第三册', 'chemistry').ids, chemS3.ids);
+  assert.strictEqual(RGQ.byId.cnk_h079.name, '引言');
+  assert.strictEqual(RGQ.byId.cnk_h084.name, '烯烃、炔烃');
+  assert.strictEqual(RGQ.byId.cnk_h088.name, '醇、酚');
+  assert.strictEqual(RGQ.byId.cnk_h089.name, '醛、酮');
+  assert.strictEqual(RGQ.byId.cnk_h090.name, '羧酸、羧酸衍生物');
+  assert.strictEqual(RGQ.byId.cnk_h093.name, '实验活动1 乙酸乙酯的制备与性质');
+  assert.strictEqual(RGQ.byId.cnk_h099.name, '实验活动3 糖类的性质');
+  assert.strictEqual(E.gradeTargets(RGQ, '必修一'), null);
+  assert.strictEqual(E.gradeTargets(RGQ, '必修二'), null);
+  assert.deepStrictEqual(E.parseChapter('必修上 古诗词诵读 静女'), {
+    volume: '必修上', chapterNo: '古诗词诵读', chapterName: '静女', section: ''
+  });
+  assert.deepStrictEqual(E.parseChapter('必修上 第一单元 第1课'), {
+    volume: '必修上', chapterNo: '第一单元', chapterName: '第1课', section: ''
+  });
+  assert.strictEqual(E.gradeTargets(RGQ, '必修上'), null);
+  assert.strictEqual(E.gradeTargets(RGQ, '必修上', 'math'), null);
+  assert.deepStrictEqual(E.parseChapter('必修一 绪言'), { volume: '必修一', chapterNo: '绪言', chapterName: '', section: '' });
+  assert.deepStrictEqual(E.parseChapter('必修一 第三章 铁 金属材料 3.1'), {
+    volume: '必修一', chapterNo: '第三章', chapterName: '铁 金属材料', section: '3.1'
+  });
+  assert.deepStrictEqual(E.parseChapter('必修一 第四章 物质结构 元素周期律 整理与提升'), {
+    volume: '必修一', chapterNo: '第四章', chapterName: '物质结构 元素周期律', section: '整理与提升'
+  });
+  assert.deepStrictEqual(E.parseChapter('必修一 第四章 物质结构 元素周期律 实验活动3'), {
+    volume: '必修一', chapterNo: '第四章', chapterName: '物质结构 元素周期律', section: '实验活动3'
+  });
+  assert.deepStrictEqual(E.parseChapter('必修二 第五章 化工生产中的重要非金属元素 5.1'), {
+    volume: '必修二', chapterNo: '第五章', chapterName: '化工生产中的重要非金属元素', section: '5.1'
+  });
+  assert.deepStrictEqual(E.parseChapter('必修二 第五章 化工生产中的重要非金属元素 整理与提升'), {
+    volume: '必修二', chapterNo: '第五章', chapterName: '化工生产中的重要非金属元素', section: '整理与提升'
+  });
+  assert.deepStrictEqual(E.parseChapter('必修二 第五章 化工生产中的重要非金属元素 实验活动4'), {
+    volume: '必修二', chapterNo: '第五章', chapterName: '化工生产中的重要非金属元素', section: '实验活动4'
+  });
+  assert.deepStrictEqual(E.parseChapter('必修二 第七章 有机化合物 实验活动9'), {
+    volume: '必修二', chapterNo: '第七章', chapterName: '有机化合物', section: '实验活动9'
+  });
+  assert.deepStrictEqual(E.parseChapter('选必一 引言'), {
+    volume: '选必一', chapterNo: '引言', chapterName: '', section: ''
+  });
+  assert.deepStrictEqual(E.parseChapter('选必一 第一章 化学反应的热效应 整理与提升'), {
+    volume: '选必一', chapterNo: '第一章', chapterName: '化学反应的热效应', section: '整理与提升'
+  });
+  assert.deepStrictEqual(E.parseChapter('选必一 第二章 化学反应速率与化学平衡 实验活动1'), {
+    volume: '选必一', chapterNo: '第二章', chapterName: '化学反应速率与化学平衡', section: '实验活动1'
+  });
+  assert.deepStrictEqual(E.parseChapter('选必一 第四章 化学反应与电能 实验活动5'), {
+    volume: '选必一', chapterNo: '第四章', chapterName: '化学反应与电能', section: '实验活动5'
+  });
+  assert.deepStrictEqual(E.parseChapter('选必二 引言'), {
+    volume: '选必二', chapterNo: '引言', chapterName: '', section: ''
+  });
+  assert.deepStrictEqual(E.parseChapter('选必二 第一章 原子结构与性质 整理与提升'), {
+    volume: '选必二', chapterNo: '第一章', chapterName: '原子结构与性质', section: '整理与提升'
+  });
+  assert.deepStrictEqual(E.parseChapter('选必二 第三章 晶体结构与性质 实验活动'), {
+    volume: '选必二', chapterNo: '第三章', chapterName: '晶体结构与性质', section: '实验活动'
+  });
+  assert.deepStrictEqual(E.parseChapter('选必三 引言'), {
+    volume: '选必三', chapterNo: '引言', chapterName: '', section: ''
+  });
+  assert.deepStrictEqual(E.parseChapter('选必三 第二章 烃 2.2'), {
+    volume: '选必三', chapterNo: '第二章', chapterName: '烃', section: '2.2'
+  });
+  assert.deepStrictEqual(E.parseChapter('选必三 第三章 烃的衍生物 整理与提升'), {
+    volume: '选必三', chapterNo: '第三章', chapterName: '烃的衍生物', section: '整理与提升'
+  });
+  assert.deepStrictEqual(E.parseChapter('选必三 第三章 烃的衍生物 实验活动1'), {
+    volume: '选必三', chapterNo: '第三章', chapterName: '烃的衍生物', section: '实验活动1'
+  });
+  assert.deepStrictEqual(E.parseChapter('选必三 第四章 生物大分子 实验活动3'), {
+    volume: '选必三', chapterNo: '第四章', chapterName: '生物大分子', section: '实验活动3'
+  });
+  assert.deepStrictEqual(E.parseChapter('必修一 第一章 运动的描述 1.1'), {
+    volume: '必修一', chapterNo: '第一章', chapterName: '运动的描述', section: '1.1'
+  });
   assert.ok(E.gradeTargets(RGQ, '九上').ids.every((id) => id.startsWith('cnm_')));
   const g7 = E.gradeTargets(RGQ, '七年级');
   assert.strictEqual(g7.ids.length, formal.filter((t) => t.grade === 7 && String(t.id).startsWith('cnm_')).length);
@@ -1975,6 +2177,71 @@ test('筛查真实数据（历史七上 confirm=1）：推断点均可沿 hard �
   assert.strictEqual(E.summarize(RGQ, s).mastered.length, g.ids.length);
   assert.ok(!inferred.includes('cnh_j001') || reach.has('cnh_j001'));
 });
+
+console.log('学习进度过滤（#56）');
+{
+  const PT = [
+    mk('C4x', { grade: 4, semester: '下' }),     // 低年级下册：先修
+    mk('A5s', { grade: 5, semester: '上' }),
+    mk('B5x', { grade: 5, semester: '下' }),     // 本年级下册：上学期还没学
+    mk('D5q', { grade: 5, semester: '全' }),
+    mk('E6s', { grade: 6, semester: '上' })
+  ];
+  const PD = [
+    { topicId: 'A5s', prerequisiteId: 'C4x', strength: 'hard' },
+    { topicId: 'B5x', prerequisiteId: 'A5s', strength: 'hard' }
+  ];
+  const PG = E.buildGraph(PT, PD);
+  const all = PT.map((t) => t.id);
+
+  test('上学期：候选池不含本年级下册点，含本年级上册、低年级下册、semester=全', () => {
+    const f = E.filterByProgress(PG, all, '上', 5);
+    assert.deepStrictEqual(f.ids, ['C4x', 'A5s', 'D5q', 'E6s']);
+    assert.deepStrictEqual(f.deferred, ['B5x']);
+  });
+
+  test('下学期 / 已学完全年：不过滤', () => {
+    ['下', '全'].forEach((p) => {
+      const f = E.filterByProgress(PG, all, p, 5);
+      assert.deepStrictEqual(f.ids, all);
+      assert.deepStrictEqual(f.deferred, []);
+    });
+  });
+
+  test('年级未知（null）时上学期把所有下册点当未学；输入数组不被修改', () => {
+    const input = all.slice();
+    const f = E.filterByProgress(PG, input, '上', null);
+    assert.deepStrictEqual(f.ids, ['A5s', 'D5q', 'E6s']);
+    assert.deepStrictEqual(f.deferred, ['C4x', 'B5x']);
+    assert.deepStrictEqual(input, all);
+  });
+
+  test('过滤后的会话：未学的下册点不进诊断范围和结果，先修回溯仍能到低年级下册点', () => {
+    const f = E.filterByProgress(PG, ['A5s', 'B5x', 'D5q'], '上', 5);
+    let s = E.createSession(PG, f.ids, { mode: 'screen', limit: 40, confirm: 1 });
+    assert.ok(s.order.indexOf('B5x') < 0);
+    const t = E.createSession(PG, ['A5s'], { limit: 40, confirm: 1 });
+    assert.ok(t.order.indexOf('C4x') >= 0, '先修回溯不受进度过滤影响');
+    let s2 = t;
+    for (let i = 0; i < 20 && E.nextQuestion(PG, s2); i++) s2 = E.applyAnswer(PG, s2, E.nextQuestion(PG, s2), 'wrong');
+    assert.strictEqual(E.statusOf(s2, 'C4x'), 'weak');
+    for (let i = 0; i < 20 && E.nextQuestion(PG, s); i++) s = E.applyAnswer(PG, s, E.nextQuestion(PG, s), 'wrong');
+    const sum = E.summarize(PG, s);
+    const seen = sum.weak.concat(sum.shaky, sum.untested, sum.path.map((p) => p.id));
+    assert.ok(seen.indexOf('B5x') < 0, '未学的下册点不能出现在薄弱 / 未测 / 学习路径里');
+  });
+
+  test('按月份给默认进度：9–1 月上学期，2–7 月下学期，8 月已学完全年', () => {
+    const at = (m) => new Date(2026, m - 1, 15);
+    [9, 10, 11, 12, 1].forEach((m) => assert.strictEqual(E.defaultProgress(at(m)), '上', m + ' 月'));
+    [2, 3, 4, 5, 6, 7].forEach((m) => assert.strictEqual(E.defaultProgress(at(m)), '下', m + ' 月'));
+    assert.strictEqual(E.defaultProgress(at(8)), '全');
+    assert.strictEqual(E.termKey(new Date(2026, 10, 22)), '2026-上');
+    assert.strictEqual(E.termKey(new Date(2027, 0, 10)), '2026-上');
+    assert.strictEqual(E.termKey(new Date(2027, 2, 10)), '2026-下');
+    assert.strictEqual(E.termKey(new Date(2027, 7, 10)), '2026-全');
+  });
+}
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

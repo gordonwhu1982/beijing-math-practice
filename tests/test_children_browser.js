@@ -2,7 +2,7 @@
 /* 备份恢复浏览器测试：node tests/test_children_browser.js
  * 需要 Node 22+ 和 Chrome/Chromium，可用 CHROME 指定浏览器路径，无 npm 依赖。
  * 使用临时浏览器资料和隔离存储，验证实际文件下载、上传选择、跨浏览器恢复与合并。
- * 测试服务器关闭统计钩子；下载、测试文件和截图均写入系统临时目录。
+ * 下载、测试文件和截图均写入系统临时目录。
  */
 'use strict';
 const fs = require('fs');
@@ -43,7 +43,6 @@ class CDP {
 const server = http.createServer((req, res) => {
   let file = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   if (file.endsWith('/')) file += 'index.html';
-  if (file === '/assets/stats-config.js') { res.setHeader('Content-Type', 'text/javascript'); res.end('window.CNM_STATS = {};'); return; }
   const full = path.resolve(root, '.' + file);
   if (!full.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(full, (err, data) => {
